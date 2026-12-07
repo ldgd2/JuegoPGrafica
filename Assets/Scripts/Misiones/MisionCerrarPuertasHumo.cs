@@ -42,6 +42,20 @@ public class PuertaCortafuego : ObjetoInteractuableBase
         ActualizarRotacionObjetivo(inmediato: true);
     }
 
+    public void ConfigurarInicial(bool abiertaAlInicio, float angAbierta = 90f, float angCerrada = 0f, bool criticaHumo = true)
+    {
+        if (bisagra == null)
+        {
+            bisagra = transform;
+        }
+        abiertaInicialmente = abiertaAlInicio;
+        anguloAbierta = angAbierta;
+        anguloCerrada = angCerrada;
+        esPuertaCriticaDeHumo = criticaHumo;
+        estaAbierta = abiertaAlInicio;
+        ActualizarRotacionObjetivo(inmediato: true);
+    }
+
     void Update()
     {
         if (bisagra != null)

@@ -47,7 +47,26 @@ public class InteractorJugador : MonoBehaviour
     {
         DetectarInteractuable();
 
-        if (actual != null && FuePulsadaInteraccion() && actual.PuedeInteractuar(this))
+        if (actual == null)
+        {
+            return;
+        }
+
+        if (actual is IInteractuableConEsfuerzo conEsfuerzo && conEsfuerzo.RequiereMantenerInteraccion)
+        {
+            if (EstaManteniendoInteraccion() && conEsfuerzo.PuedeInteractuar(this))
+            {
+                conEsfuerzo.AplicarEsfuerzoContinuo(this, Time.deltaTime);
+                DetectarInteractuable();
+            }
+            else
+            {
+                conEsfuerzo.CancelarEsfuerzo();
+            }
+            return;
+        }
+
+        if (FuePulsadaInteraccion() && actual.PuedeInteractuar(this))
         {
             actual.Interactuar(this);
             // Refresca el texto inmediatamente después de interactuar.
@@ -121,6 +140,16 @@ public class InteractorJugador : MonoBehaviour
         }
 
         return Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
+    }
+
+    bool EstaManteniendoInteraccion()
+    {
+        if (accionInteractuar != null && accionInteractuar.action != null && accionInteractuar.action.IsPressed())
+        {
+            return true;
+        }
+
+        return Keyboard.current != null && Keyboard.current.eKey.isPressed;
     }
 
     void LimpiarActual()

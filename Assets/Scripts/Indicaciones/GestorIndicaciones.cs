@@ -303,9 +303,20 @@ public class GestorIndicaciones : MonoBehaviour
                 sb.AppendLine($"Resistencia: {Mathf.RoundToInt(estamina.Porcentaje * 100f)}%{estadoEst}");
             }
 
-            if (jugadorExtintor != null && jugadorExtintor.TieneExtintor)
+            GestorHerramientasJugador gestorHerramientas = jugadorControlador.GetComponent<GestorHerramientasJugador>();
+            if (gestorHerramientas != null && gestorHerramientas.HerramientasPoseidas.Count > 0)
             {
-                sb.AppendLine($"Extintor: {Mathf.RoundToInt(jugadorExtintor.PorcentajeCarga * 100f)}% [Clic Izq. usar]");
+                for (int i = 0; i < gestorHerramientas.HerramientasPoseidas.Count; i++)
+                {
+                    HerramientaManoBase h = gestorHerramientas.HerramientasPoseidas[i];
+                    if (h == null) continue;
+                    string marca = h.EstaActivaEnMano ? "▶ " : "   ";
+                    sb.AppendLine($"{marca}[{h.RanuraPreferida}] {h.ObtenerTextoEstadoHUD()}");
+                }
+            }
+            else if (jugadorExtintor != null && jugadorExtintor.TieneExtintor)
+            {
+                sb.AppendLine(jugadorExtintor.ObtenerTextoEstadoHUD());
             }
 
             textoEstadoJugador.text = sb.ToString().TrimEnd();
@@ -441,7 +452,7 @@ public class GestorIndicaciones : MonoBehaviour
         {
             Image panelEstado = CrearPanel("PanelEstadoJugador", canvasHUD.transform,
                 new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(225f, 95f), new Vector2(410f, 130f),
+                new Vector2(245f, 105f), new Vector2(455f, 155f),
                 new Color(0.05f, 0.08f, 0.12f, 0.72f));
 
             textoEstadoJugador = CrearTexto("TextoEstadoJugador", panelEstado.transform,

@@ -9,11 +9,12 @@ public enum TipoDano
     Fuego,
     Humo,
     Derrumbe,
-    Asfixia
+    Asfixia,
+    Contundente
 }
 
 /// <summary>
-/// Paquete de datos inmutable para describir un impacto o daño continuo.
+/// Paquete de datos inmutable para describir un impacto físico o daño continuo.
 /// </summary>
 public struct InfoDano
 {
@@ -21,18 +22,28 @@ public struct InfoDano
     public TipoDano Tipo;
     public GameObject Origen;
     public bool IgnoraMitigacion;
+    public Vector3 PuntoImpacto;
+    public Vector3 DireccionImpacto;
 
-    public InfoDano(float cantidad, TipoDano tipo = TipoDano.Generico, GameObject origen = null, bool ignoraMitigacion = false)
+    public InfoDano(
+        float cantidad,
+        TipoDano tipo = TipoDano.Generico,
+        GameObject origen = null,
+        bool ignoraMitigacion = false,
+        Vector3 puntoImpacto = default,
+        Vector3 direccionImpacto = default)
     {
         Cantidad = Mathf.Max(0f, cantidad);
         Tipo = tipo;
         Origen = origen;
         IgnoraMitigacion = ignoraMitigacion;
+        PuntoImpacto = puntoImpacto;
+        DireccionImpacto = direccionImpacto;
     }
 }
 
 /// <summary>
-/// Interfaz polimórfica para cualquier entidad u objeto capaz de recibir daño y morir/destruirse.
+/// Interfaz polimórfica para cualquier entidad u objeto destructible capaz de recibir daño.
 /// </summary>
 public interface IDanable
 {
