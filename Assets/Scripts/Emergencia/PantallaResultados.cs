@@ -81,11 +81,11 @@ public class PantallaResultados : MonoBehaviour
         if (textoTituloVeredicto != null)
         {
             textoTituloVeredicto.text = datos.FueExitoso
-                ? "SIMULACRO EXITOSO"
-                : "SIMULACRO FALLIDO";
+                ? "SALISTE CON VIDA"
+                : "LA EMERGENCIA TERMINÓ";
             textoTituloVeredicto.color = datos.FueExitoso
                 ? new Color(0.30f, 0.96f, 0.50f, 1f)
-                : new Color(1.00f, 0.32f, 0.30f, 1f);
+                : new Color(1.00f, 0.72f, 0.35f, 1f);
         }
 
         if (textoSubtituloMotivo != null)

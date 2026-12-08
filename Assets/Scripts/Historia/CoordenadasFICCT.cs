@@ -92,6 +92,32 @@ public static class CoordenadasFICCT
             Mathf.Abs(v.z) + Mathf.Abs(w.z) + Mathf.Abs(h.z));
     }
 
+    /// <summary>Mundo Unity → punto de Blender (inversa de <see cref="B"/>).</summary>
+    public static Vector3 ABlender(Vector3 mundo) => matriz.inverse.MultiplyPoint3x4(mundo);
+
+    /// <summary>Metros de Unity por metro del modelo (si el edificio se escaló en la escena).</summary>
+    public static float Escala => matriz.MultiplyVector(new Vector3(1f, 0f, 0f)).magnitude;
+
+    /// <summary>Rotación de Unity para algo que en Blender gira 'yaw' grados (alrededor de Z) y mira a +X local.</summary>
+    public static Quaternion Rotacion(float yawGrados)
+    {
+        float r = yawGrados * Mathf.Deg2Rad;
+        Vector3 x = Direccion(Mathf.Cos(r), Mathf.Sin(r), 0f);
+        Vector3 y = Direccion(-Mathf.Sin(r), Mathf.Cos(r), 0f);
+        Vector3 arriba = Direccion(0f, 0f, 1f);
+        // Unity: eje Z local = "y" de Blender, eje Y local = arriba. El X local queda en ±x (simétrico para cajas).
+        return Quaternion.LookRotation(y, arriba);
+    }
+
+    /// <summary>Piso (1..4) de un punto expresado en Blender.</summary>
+    public static int PisoDeZ(float zBlender)
+    {
+        if (zBlender > PisoP4 - 0.6f) return 4;
+        if (zBlender > PisoP3 - 0.6f) return 3;
+        if (zBlender > PisoP2 - 0.6f) return 2;
+        return 1;
+    }
+
     /// <summary>Altura (Y Unity) del piso indicado.</summary>
     public static float AlturaUnityPiso(float zBlender) => B(0f, 0f, zBlender).y;
 

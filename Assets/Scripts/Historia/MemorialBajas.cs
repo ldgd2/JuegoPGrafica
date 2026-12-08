@@ -40,13 +40,13 @@ public static class MemorialBajas
         rz.sizeDelta = new Vector2(0f, AltoDisponible);
 
         Text titulo = Texto(zona.transform, fuente, $"EN MEMORIA  ·  {bajas.Count} {(bajas.Count == 1 ? "VÍCTIMA" : "VÍCTIMAS")} DEL ACCIDENTE",
-            24, FontStyle.Bold, new Color(0.9f, 0.86f, 0.78f));
+            32, FontStyle.Bold, new Color(0.9f, 0.86f, 0.78f));
         RectTransform rt = titulo.rectTransform;
         rt.anchorMin = new Vector2(0f, 1f);
         rt.anchorMax = new Vector2(1f, 1f);
         rt.pivot = new Vector2(0.5f, 1f);
         rt.anchoredPosition = new Vector2(0f, -4f);
-        rt.sizeDelta = new Vector2(0f, 36f);
+        rt.sizeDelta = new Vector2(0f, 44f);
 
         // Distribución en filas
         int n = bajas.Count;
@@ -54,9 +54,9 @@ public static class MemorialBajas
         int porFila = Mathf.CeilToInt(n / (float)filas);
         float altoFila = (AltoDisponible - 50f) / filas;
         float anchoTarjeta = Mathf.Min(170f, 1860f / porFila - 12f);
-        float altoRetrato = Mathf.Min(anchoTarjeta * 1.25f, altoFila - 74f);
+        float altoRetrato = Mathf.Min(anchoTarjeta * 1.25f, altoFila - 118f);
         anchoTarjeta = Mathf.Min(anchoTarjeta, altoRetrato / 1.25f + 20f);
-        int tamFuente = Mathf.Clamp(Mathf.RoundToInt(anchoTarjeta * 0.1f), 10, 16);
+        int tamFuente = Mathf.Clamp(Mathf.RoundToInt(anchoTarjeta * 0.13f), 14, 22);
 
         Transform estudio = new GameObject("Estudio_Memorial").transform;
         estudio.position = origenEstudio;
@@ -67,7 +67,7 @@ public static class MemorialBajas
             int col = i % porFila;
             int enEstaFila = Mathf.Min(porFila, n - fila * porFila);
             float x = (col - (enEstaFila - 1) * 0.5f) * (anchoTarjeta + 12f);
-            float y = -46f - fila * altoFila;
+            float y = -54f - fila * altoFila;
 
             Baja b = bajas[i];
             RenderTexture rtex = Retrato(estudio, b, i);
@@ -132,11 +132,13 @@ public static class MemorialBajas
     }
 
     /// <summary>Crea la figura de la persona en el estudio y una cámara que la retrata en una RenderTexture.</summary>
-    static RenderTexture Retrato(Transform estudio, Baja b, int indice)
+    public static RenderTexture Retrato(Transform estudio, Baja b, int indice)
     {
         Vector3 basePos = origenEstudio + new Vector3(indice * 6f, 0f, 0f);
 
-        Transform figura = FiguraPersona.Construir(estudio, b.ColorRopa, b.ColorPiel, b.ColorPelo, b.EsMujer, b.Rol.StartsWith("Docente"));
+        PersonaAnimada persona = PersonaAnimada.Construir(estudio, b);
+        Transform figura = persona != null ? persona.transform
+            : FiguraPersona.Construir(estudio, b.ColorRopa, b.ColorPiel, b.ColorPelo, b.EsMujer, b.Rol.StartsWith("Docente"));
         figura.position = basePos;
         figura.rotation = Quaternion.Euler(0f, 180f + Random.Range(-15f, 15f), 0f);
         figura.gameObject.AddComponent<GiroLento>();
@@ -170,8 +172,9 @@ public static class MemorialBajas
         RenderTexture rt = new RenderTexture(256, 320, 16) { name = $"Retrato_{indice}" };
         Camera cam = new GameObject("CamRetrato").AddComponent<Camera>();
         cam.transform.SetParent(estudio, false);
-        cam.transform.position = basePos + new Vector3(0f, 1.45f, -1.9f);
-        cam.transform.LookAt(basePos + new Vector3(0f, 1.3f, 0f));
+        float alto = b.Estatura > 0.5f ? b.Estatura : 1.7f;
+        cam.transform.position = basePos + new Vector3(0f, alto - 0.3f, -1.9f);
+        cam.transform.LookAt(basePos + new Vector3(0f, alto - 0.45f, 0f));
         cam.fieldOfView = 30f;
         cam.nearClipPlane = 0.1f;
         cam.farClipPlane = 6f;

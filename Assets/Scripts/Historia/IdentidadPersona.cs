@@ -31,6 +31,16 @@ public class IdentidadPersona : MonoBehaviour
     public Color ColorPelo = new Color(0.1f, 0.08f, 0.06f);
     public Habilidad Habilidades;
 
+    [Header("Apariencia (modelo 3D)")]
+    [Tooltip("Estatura en metros: el modelo se escala a esta altura.")]
+    public float Estatura = 1.70f;
+    [Tooltip("Conjunto de cada pieza: Casual, Suit, Punk, Formal… (ver PersonaAnimada).")]
+    public string Cabeza = "", Torso = "", Piernas = "", Pies = "";
+    public Color ColorPantalon = new Color(0.14f, 0.18f, 0.32f);
+    public Color ColorZapatos = new Color(0.1f, 0.08f, 0.07f);
+    [Tooltip("Lleva mochila: se ve en su espalda y le permite cargar más cosas.")]
+    public bool TieneMochila;
+
     public bool Tiene(Habilidad h) => (Habilidades & h) != 0;
 
     public static string NombreHabilidad(Habilidad h)
@@ -78,6 +88,14 @@ public class IdentidadPersona : MonoBehaviour
         ColorPiel = otra.ColorPiel;
         ColorPelo = otra.ColorPelo;
         Habilidades = otra.Habilidades;
+        Estatura = otra.Estatura;
+        Cabeza = otra.Cabeza;
+        Torso = otra.Torso;
+        Piernas = otra.Piernas;
+        Pies = otra.Pies;
+        ColorPantalon = otra.ColorPantalon;
+        ColorZapatos = otra.ColorZapatos;
+        TieneMochila = otra.TieneMochila;
     }
 
     // ─────────────────────────────── Generación ───────────────────────────────
@@ -150,6 +168,14 @@ public class IdentidadPersona : MonoBehaviour
         };
         id.ColorPelo = pelos[UnityEngine.Random.Range(0, pelos.Length)];
 
+        // Estatura variada (distribución aproximadamente normal) y ropa combinando piezas.
+        float media = id.EsMujer ? 1.58f : 1.70f;
+        float desvio = id.EsMujer ? 0.06f : 0.07f;
+        float n = (UnityEngine.Random.value + UnityEngine.Random.value + UnityEngine.Random.value - 1.5f) * 2f; // ~[-3,3]
+        id.Estatura = Mathf.Clamp(media + n * desvio, id.EsMujer ? 1.45f : 1.55f, id.EsMujer ? 1.80f : 1.95f);
+        PersonaAnimada.ElegirRopa(id, docente);
+        id.TieneMochila = UnityEngine.Random.value < (docente ? 0.15f : 0.45f);
+
         // Habilidades: 1 o 2 al azar (el docente siempre sabe primeros auxilios).
         Habilidad[] todas = { Habilidad.AbrirPuertas, Habilidad.Demolicion, Habilidad.Herramientas,
                               Habilidad.PrimerosAuxilios, Habilidad.Extincion, Habilidad.Fuerza };
@@ -197,6 +223,13 @@ public class Baja
     public bool EsMujer;
     public Color ColorRopa, ColorPiel, ColorPelo;
     public bool ControladaPorJugador;
+    public float Estatura = 1.7f;
+    public string Cabeza, Torso, Piernas, Pies;
+    public Color ColorPantalon, ColorZapatos;
+    public bool TieneMochila;
+    public Vector3 Posicion;      // dónde murió (para la cámara de muertes)
+    public float Orientacion;     // hacia dónde miraba (grados)
+    public GameObject Cuerpo;     // su cuerpo, si sigue en la escena
 }
 
 /// <summary>
@@ -230,6 +263,17 @@ public static class RegistroBajas
             ColorPiel = id.ColorPiel,
             ColorPelo = id.ColorPelo,
             ControladaPorJugador = jugador,
+            Estatura = id.Estatura,
+            Cabeza = id.Cabeza,
+            Torso = id.Torso,
+            Piernas = id.Piernas,
+            Pies = id.Pies,
+            ColorPantalon = id.ColorPantalon,
+            ColorZapatos = id.ColorZapatos,
+            TieneMochila = id.TieneMochila,
+            Posicion = id.transform.position,
+            Orientacion = id.transform.eulerAngles.y,
+            Cuerpo = jugador ? null : id.gameObject,
         };
         bajas.Add(b);
         return b;

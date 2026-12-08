@@ -184,6 +184,12 @@ public abstract class NPCBase : MonoBehaviour
     {
         EstadoActual = EstadoNPC.RutinaNormal;
         motor.EstablecerIntencionCorrer(false);
+        ActividadNPC act = GetComponent<ActividadNPC>();
+        if (act != null && act.enabled)
+        {
+            act.Iniciar(this, motor);
+            return;
+        }
         ElegirSiguienteDestinoRutina();
     }
 
@@ -222,6 +228,8 @@ public abstract class NPCBase : MonoBehaviour
 
         alarmaRecibida = true;
         ResolverPuntoEncuentroSiFalta();
+        ActividadNPC act = GetComponent<ActividadNPC>();
+        if (act != null) act.Interrumpir();
         AlSonarAlarma();
     }
 
@@ -230,6 +238,13 @@ public abstract class NPCBase : MonoBehaviour
     /// </summary>
     protected virtual void ActualizarRutinaNormal()
     {
+        ActividadNPC act = GetComponent<ActividadNPC>();
+        if (act != null && act.enabled && act.Activa)
+        {
+            act.Tick();
+            return;
+        }
+
         if (esperandoEnPunto)
         {
             temporizadorEsperaRutina -= Time.deltaTime;

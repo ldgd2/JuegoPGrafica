@@ -84,6 +84,17 @@ public class SistemaEstamina : MonoBehaviour
         AlCambiarEstadoAgotado?.Invoke(false);
     }
 
+    /// <summary>Recupera resistencia de golpe (comer, beber agua). Sale del estado agotado.</summary>
+    public void Recuperar(float cantidad)
+    {
+        EstablecerEstamina(EstaminaActual + cantidad);
+        if (EstaAgotado && EstaminaActual >= umbralRecuperacionAgotado)
+        {
+            EstaAgotado = false;
+            AlCambiarEstadoAgotado?.Invoke(false);
+        }
+    }
+
     void EstablecerEstamina(float nuevoValor)
     {
         float ajustado = Mathf.Clamp(nuevoValor, 0f, estaminaMaxima);

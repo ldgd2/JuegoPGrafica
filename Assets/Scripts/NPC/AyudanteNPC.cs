@@ -336,6 +336,7 @@ public class AyudanteNPC : MonoBehaviour
 
         Mirar(frente);
         esfuerzo = 1f;
+        PersonaAnimada.De(this)?.Forcejear();
 
         // Fuerza: cuenta a los compañeros empujando esta misma puerta + el jugador si está pegado a ella.
         // Quien sabe abrir puertas vale por dos (puede hacerlo solo); quien tiene fuerza ayuda más.
@@ -390,6 +391,7 @@ public class AyudanteNPC : MonoBehaviour
         if (Time.time >= proximoGolpe)
         {
             proximoGolpe = Time.time + Random.Range(0.7f, 1.0f);
+            PersonaAnimada.De(this)?.Golpear();
             Vector3 dir = (colliderObjetivo.bounds.center - transform.position).normalized;
             float dano = 16f * (Sabe(Habilidad.Demolicion) ? 2f : 1f) * (LlevaTubo ? (Sabe(Habilidad.Herramientas) ? 2.2f : 1.6f) : 1f);
             objetivoGolpe.RecibirDano(new InfoDano(dano, TipoDano.Contundente, gameObject, false,
@@ -484,6 +486,7 @@ public class AyudanteNPC : MonoBehaviour
         if (!Acercar(fuego.transform.position, 2.0f)) return;
         Mirar(fuego.transform.position);
         esfuerzo = 1f;
+        PersonaAnimada.De(this)?.Forcejear();
         // Si lleva extintor lo usa (mucho más efectivo); si no, lo sofoca con la chaqueta.
         InventarioPersona inv = inventario;
         if (LlevaExtintor)
@@ -541,6 +544,7 @@ public class AyudanteNPC : MonoBehaviour
         }
         Mirar(jugador.position);
         esfuerzo = 0.7f;
+        PersonaAnimada.De(this)?.Forcejear();
         progresoCuracion += Time.deltaTime;
         if (progresoCuracion >= 2.5f)
         {

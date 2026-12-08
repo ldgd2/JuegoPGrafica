@@ -541,6 +541,9 @@ public class ComandanteNPC : MonoBehaviour
         return s;
     }
 
+    /// <summary>Orden disponible según lo que miras (la dibuja el HUD bajo la mira).</summary>
+    public string Pista => ruletaAbierta ? null : TextoPista();
+
     string TextoPista()
     {
         if (ctx.tipo == TipoContexto.Persona && ctx.distancia <= alcanceReclutar)
@@ -585,6 +588,8 @@ public class ComandanteNPC : MonoBehaviour
 
     void OnGUI()
     {
+        if (EstiloHUD.Oculto) return;
+        EscalaUI.Aplicar();
         PrepararEstilos();
 
         if (ruletaAbierta)
@@ -594,9 +599,9 @@ public class ComandanteNPC : MonoBehaviour
         else
         {
             string pista = TextoPista();
-            if (!string.IsNullOrEmpty(pista))
+            if (!string.IsNullOrEmpty(pista) && !GestorIndicaciones.HUDExterno)
             {
-                Rect r = new Rect(0, Screen.height * 0.58f, Screen.width, 28);
+                Rect r = new Rect(0, EscalaUI.Alto * 0.58f, EscalaUI.Ancho, 28);
                 GUI.color = Color.white;
                 GUI.Label(r, $"<color=#9fe6ff>{pista}</color>", estiloPista);
             }
@@ -606,9 +611,8 @@ public class ComandanteNPC : MonoBehaviour
         if (grupo.Count == 0) return;
 
         float ancho = 430f, alto = 46f + grupo.Count * 40f;
-        Rect panel = new Rect(Screen.width - ancho - 16f, Screen.height - alto - 120f, ancho, alto);
-        GUI.color = new Color(0, 0, 0, 0.6f);
-        GUI.DrawTexture(panel, Texture2D.whiteTexture);
+        Rect panel = new Rect(EscalaUI.Ancho - ancho - 14f, EscalaUI.Alto - alto - 56f, ancho, alto);
+        EstiloHUD.Panel(panel, EstiloHUD.Fondo);
         GUI.color = Color.white;
 
         GUI.Label(new Rect(panel.x + 10, panel.y + 4, ancho, 22), $"<b>TU GRUPO ({grupo.Count}/{AyudanteNPC.MaximoGrupo})</b>", estiloPanel);
@@ -629,7 +633,7 @@ public class ComandanteNPC : MonoBehaviour
 
     void DibujarRuleta()
     {
-        float w = Screen.width, h = Screen.height;
+        float w = EscalaUI.Ancho, h = EscalaUI.Alto;
         Vector2 centro = new Vector2(w * 0.5f, h * 0.5f);
         float radio = h * 0.27f;
 

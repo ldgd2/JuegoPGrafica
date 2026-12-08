@@ -3,24 +3,34 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Lo que lleva encima cada persona: extintor (con su carga), tubo/barra de metal y botiquines.
+/// Lo que lleva encima cada persona: extintor (con su carga), tubo/barra de metal, botiquines y comida.
+/// - Los objetos chicos (botiquines y comida) ocupan espacio: sin mochila caben 3, con mochila 8.
 /// - En un NPC son solo datos: al tomar su control, pasan a ser tuyos.
-/// - En el jugador, el extintor y el tubo son las herramientas reales; los botiquines se usan con [H].
-/// - Al morir, todo queda en el cuerpo (<see cref="CuerpoSaqueable"/>) y se puede recoger con [E].
+/// - En el jugador, el extintor y el tubo son las herramientas reales; [3]/[H] usa un botiquín y [4]/[J] come.
+/// - Al morir, todo queda en el cuerpo (<see cref="CuerpoSaqueable"/>) y se puede recoger con [E] (incluida la mochila).
 /// </summary>
 public class InventarioPersona : MonoBehaviour
 {
+    public const int CapacidadSinMochila = 3;
+    public const int CapacidadConMochila = 8;
+
     public bool TieneExtintor;
     public float LitrosExtintor;
     public float CapacidadExtintor = 6f;
     public bool TieneTubo;
     public int Botiquines;
+    public int Comida;
+    public bool TieneMochila;
 
     const float CuracionBotiquin = 50f;
+    const float CuracionComida = 12f;
+    const float EstaminaComida = 60f;
     bool esJugador;
-    GUIStyle estilo;
 
-    public bool EstaVacio => !TieneExtintor && !TieneTubo && Botiquines <= 0;
+    public bool EstaVacio => !TieneExtintor && !TieneTubo && Botiquines <= 0 && Comida <= 0 && !TieneMochila;
+    public int Capacidad => TieneMochila ? CapacidadConMochila : CapacidadSinMochila;
+    public int Ocupado => Botiquines + Comida;
+    public int Libre => Mathf.Max(0, Capacidad - Ocupado);
 
     void Awake()
     {
@@ -30,6 +40,8 @@ public class InventarioPersona : MonoBehaviour
     /// <summary>Equipo inicial al azar según el rol.</summary>
     public void GenerarAlAzar(bool docente)
     {
+        IdentidadPersona id = GetComponent<IdentidadPersona>();
+        TieneMochila = id != null && id.TieneMochila;
         TieneExtintor = Random.value < (docente ? 0.5f : 0.18f);
         if (TieneExtintor)
         {
@@ -38,6 +50,8 @@ public class InventarioPersona : MonoBehaviour
         }
         TieneTubo = !docente && Random.value < 0.12f;
         Botiquines = Random.value < (docente ? 0.9f : 0.28f) ? 1 : 0;
+        // Quien lleva mochila suele llevar algo de comer.
+        Comida = Mathf.Min(Libre, TieneMochila ? Random.Range(0, 3) : (Random.value < 0.25f ? 1 : 0));
     }
 
     public void CopiarDe(InventarioPersona o)
@@ -47,15 +61,22 @@ public class InventarioPersona : MonoBehaviour
         CapacidadExtintor = o.CapacidadExtintor;
         TieneTubo = o.TieneTubo;
         Botiquines = o.Botiquines;
+        Comida = o.Comida;
+        TieneMochila = o.TieneMochila;
     }
 
     public string Resumen()
     {
-        List<string> cosas = new List<string>();
-        if (TieneExtintor) cosas.Add($"extintor {Mathf.RoundToInt(LitrosExtintor / Mathf.Max(0.1f, CapacidadExtintor) * 100f)}%");
-        if (TieneTubo) cosas.Add("barra de metal");
-        if (Botiquines > 0) cosas.Add(Botiquines == 1 ? "botiquín" : $"{Botiquines} botiquines");
-        return cosas.Count == 0 ? "nada" : string.Join(", ", cosas);
+        return DatosInventario.ResumenDe(TieneExtintor, LitrosExtintor, CapacidadExtintor, TieneTubo, Botiquines, Comida, TieneMochila);
+    }
+
+    /// <summary>Intenta guardar un objeto chico. Devuelve false si no hay espacio.</summary>
+    public bool Guardar(TipoProvision tipo)
+    {
+        if (Libre <= 0) return false;
+        if (tipo == TipoProvision.Botiquin) Botiquines++;
+        else Comida++;
+        return true;
     }
 
     // ─────────────────────────────── Jugador ───────────────────────────────
@@ -95,6 +116,9 @@ public class InventarioPersona : MonoBehaviour
         {
             tubo.Desposeer();
         }
+
+        IdentidadPersona id = GetComponent<IdentidadPersona>();
+        if (id != null) id.TieneMochila = TieneMochila;
     }
 
     /// <summary>El jugador pierde todo (queda en su cuerpo).</summary>
@@ -104,18 +128,26 @@ public class InventarioPersona : MonoBehaviour
         LitrosExtintor = 0f;
         TieneTubo = false;
         Botiquines = 0;
+        Comida = 0;
+        TieneMochila = false;
         AplicarAHerramientas();
     }
 
     void Update()
     {
-        if (!esJugador || Keyboard.current == null || !Keyboard.current.hKey.wasPressedThisFrame)
-        {
-            return;
-        }
+        if (!esJugador || Keyboard.current == null || Cursor.lockState != CursorLockMode.Locked) return;
+        Keyboard k = Keyboard.current;
+        if (k.hKey.wasPressedThisFrame || k.digit3Key.wasPressedThisFrame) UsarBotiquin();
+        if (k.jKey.wasPressedThisFrame || k.digit4Key.wasPressedThisFrame) Comer();
+    }
+
+    public void UsarBotiquin()
+    {
         SaludJugador salud = GetComponent<SaludJugador>();
-        if (Botiquines <= 0 || salud == null || !salud.EstaVivo)
+        if (salud == null || !salud.EstaVivo) return;
+        if (Botiquines <= 0)
         {
+            GestorIndicaciones.ObtenerOCrear().MostrarIndicacion("No tienes botiquines. Búscalos en los cuerpos o en las aulas.", TipoIndicacion.Informativa, 2.5f);
             return;
         }
         if (salud.PorcentajeVida > 0.97f)
@@ -128,14 +160,20 @@ public class InventarioPersona : MonoBehaviour
         GestorIndicaciones.ObtenerOCrear().MostrarIndicacion("Usaste un botiquín (+50 de vida).", TipoIndicacion.MisionCumplida, 2.5f);
     }
 
-    void OnGUI()
+    public void Comer()
     {
-        if (!esJugador || Botiquines <= 0) return;
-        if (estilo == null) estilo = new GUIStyle(GUI.skin.label) { fontSize = 15, richText = true };
-        GUI.color = new Color(0, 0, 0, 0.55f);
-        GUI.DrawTexture(new Rect(14, Screen.height - 150, 190, 26), Texture2D.whiteTexture);
-        GUI.color = Color.white;
-        GUI.Label(new Rect(22, Screen.height - 148, 190, 24), $"<color=#ff6b6b><b>+</b></color> Botiquín x{Botiquines}  <b>[H]</b>", estilo);
+        SaludJugador salud = GetComponent<SaludJugador>();
+        if (salud == null || !salud.EstaVivo) return;
+        if (Comida <= 0)
+        {
+            GestorIndicaciones.ObtenerOCrear().MostrarIndicacion("No llevas comida ni agua.", TipoIndicacion.Informativa, 2f);
+            return;
+        }
+        Comida--;
+        salud.Curar(CuracionComida);
+        ControladorPrimeraPersona fp = GetComponent<ControladorPrimeraPersona>();
+        if (fp != null && fp.Estamina != null) fp.Estamina.Recuperar(EstaminaComida);
+        GestorIndicaciones.ObtenerOCrear().MostrarIndicacion("Comiste algo: recuperas el aliento (+12 de vida, resistencia).", TipoIndicacion.MisionCumplida, 2.5f);
     }
 }
 
@@ -159,6 +197,8 @@ public class CuerpoSaqueable : MonoBehaviour, IInteractuable
             c.contenido.CapacidadExtintor = origen.CapacidadExtintor;
             c.contenido.TieneTubo = origen.TieneTubo;
             c.contenido.Botiquines = origen.Botiquines;
+            c.contenido.Comida = origen.Comida;
+            c.contenido.TieneMochila = origen.TieneMochila;
         }
         return c;
     }
@@ -182,11 +222,29 @@ public class CuerpoSaqueable : MonoBehaviour, IInteractuable
         inv.SincronizarDesdeHerramientas();
 
         List<string> tomado = new List<string>();
-        if (contenido.Botiquines > 0)
+
+        // Primero la mochila: así cabe todo lo demás.
+        if (contenido.TieneMochila && !inv.TieneMochila)
         {
-            inv.Botiquines += contenido.Botiquines;
-            tomado.Add(contenido.Botiquines == 1 ? "un botiquín" : $"{contenido.Botiquines} botiquines");
-            contenido.Botiquines = 0;
+            inv.TieneMochila = true;
+            contenido.TieneMochila = false;
+            tomado.Add("su mochila (ahora cargas más)");
+            PersonaAnimada p = PersonaAnimada.De(this);
+            if (p != null) p.QuitarMochila();
+        }
+        int b = Mathf.Min(contenido.Botiquines, inv.Libre);
+        if (b > 0)
+        {
+            inv.Botiquines += b;
+            contenido.Botiquines -= b;
+            tomado.Add(b == 1 ? "un botiquín" : $"{b} botiquines");
+        }
+        int c = Mathf.Min(contenido.Comida, inv.Libre);
+        if (c > 0)
+        {
+            inv.Comida += c;
+            contenido.Comida -= c;
+            tomado.Add(c == 1 ? "algo de comida" : $"{c} raciones de comida");
         }
         if (contenido.TieneTubo && !inv.TieneTubo)
         {
@@ -209,9 +267,10 @@ public class CuerpoSaqueable : MonoBehaviour, IInteractuable
         }
         inv.AplicarAHerramientas();
 
+        string lleno = (contenido.Botiquines > 0 || contenido.Comida > 0) ? " No te cabe más: necesitas una mochila." : "";
         GestorIndicaciones.ObtenerOCrear().MostrarIndicacion(
-            tomado.Count > 0 ? $"Tomaste de {nombre}: {string.Join(", ", tomado)}." : "No hay nada que te sirva.",
-            TipoIndicacion.Informativa, 3f);
+            (tomado.Count > 0 ? $"Tomaste de {nombre}: {string.Join(", ", tomado)}." : "No hay nada que te sirva.") + lleno,
+            TipoIndicacion.Informativa, 3.5f);
     }
 }
 
@@ -223,15 +282,24 @@ public class DatosInventario
     public float CapacidadExtintor = 6f;
     public bool TieneTubo;
     public int Botiquines;
+    public int Comida;
+    public bool TieneMochila;
 
-    public bool Vacio => !TieneExtintor && !TieneTubo && Botiquines <= 0;
+    public bool Vacio => !TieneExtintor && !TieneTubo && Botiquines <= 0 && Comida <= 0 && !TieneMochila;
 
     public string Resumen()
     {
+        return ResumenDe(TieneExtintor, LitrosExtintor, CapacidadExtintor, TieneTubo, Botiquines, Comida, TieneMochila);
+    }
+
+    public static string ResumenDe(bool extintor, float litros, float capacidad, bool tubo, int botiquines, int comida, bool mochila)
+    {
         List<string> cosas = new List<string>();
-        if (TieneExtintor) cosas.Add($"extintor {Mathf.RoundToInt(LitrosExtintor / Mathf.Max(0.1f, CapacidadExtintor) * 100f)}%");
-        if (TieneTubo) cosas.Add("barra de metal");
-        if (Botiquines > 0) cosas.Add(Botiquines == 1 ? "botiquín" : $"{Botiquines} botiquines");
+        if (mochila) cosas.Add("mochila");
+        if (extintor) cosas.Add($"extintor {Mathf.RoundToInt(litros / Mathf.Max(0.1f, capacidad) * 100f)}%");
+        if (tubo) cosas.Add("barra de metal");
+        if (botiquines > 0) cosas.Add(botiquines == 1 ? "botiquín" : $"{botiquines} botiquines");
+        if (comida > 0) cosas.Add(comida == 1 ? "comida" : $"{comida} raciones de comida");
         return cosas.Count == 0 ? "nada" : string.Join(", ", cosas);
     }
 }

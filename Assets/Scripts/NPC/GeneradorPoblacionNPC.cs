@@ -118,6 +118,15 @@ public class GeneradorPoblacionNPC : MonoBehaviour
             col.height = 1.8f;
         }
 
+        // Persona 3D (hombre o mujer, ropa y estatura al azar) en lugar de la cápsula.
+        if (obj.GetComponent<IdentidadPersona>() == null && PersonaAnimada.Disponible)
+        {
+            Color[] ropa = { new Color(0.25f, 0.45f, 0.85f), new Color(0.2f, 0.65f, 0.45f), new Color(0.55f, 0.35f, 0.7f),
+                             new Color(0.85f, 0.5f, 0.3f), new Color(0.75f, 0.75f, 0.8f), new Color(0.7f, 0.2f, 0.2f) };
+            IdentidadPersona id = IdentidadPersona.Asignar(obj, "Estudiante de la FICCT", ropa[Random.Range(0, ropa.Length)]);
+            FiguraPersona.VestirNPC(obj, id);
+        }
+
         return obj;
     }
 
@@ -142,7 +151,7 @@ public class GeneradorPoblacionNPC : MonoBehaviour
         MotorMovimientoNavMesh motor = obj.GetComponent<MotorMovimientoNavMesh>();
         if (motor != null && cuerpoHijo != null)
         {
-            motor.InicializarCuerpoVisual(cuerpoHijo, 0.12f, 3f);
+            motor.InicializarCuerpoVisual(cuerpoHijo, PersonaAnimada.De(obj.transform) != null ? 0f : 0.12f, 3f);
         }
         return nuevo;
     }

@@ -20,10 +20,18 @@ public class PulsadorAlarma : ObjetoInteractuableBase
         usoUnico = true;
     }
 
+    /// <summary>Hay una emergencia real (fuego o alarma ya sonando). Antes de eso el pulsador no hace nada.</summary>
+    static bool HayEmergenciaReal =>
+        (GestorEmergencia.Instancia != null && GestorEmergencia.Instancia.EmergenciaIniciada) || SistemaFuego.Encendidos > 0;
+
     protected override string ObtenerTextoNoDisponible(InteractorJugador interactor)
     {
-        return yaUsado ? "Alarma de incendio ya activada" : string.Empty;
+        if (yaUsado) return "Alarma de incendio ya activada";
+        if (!HayEmergenciaReal) return "Pulsador de alarma — solo en caso de emergencia";
+        return string.Empty;
     }
+
+    protected override bool CondicionAdicionalInteraccion(InteractorJugador interactor) => HayEmergenciaReal;
 
     protected override void EjecutarInteraccion(InteractorJugador interactor)
     {

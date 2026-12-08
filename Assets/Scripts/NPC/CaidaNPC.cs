@@ -41,6 +41,7 @@ public class CaidaNPC : MonoBehaviour
         rb.mass = 70f;
         rb.constraints = RigidbodyConstraints.None;
         rb.linearVelocity = impulso;
+        PersonaAnimada.De(this)?.RecibirGolpe();
         cayendo = true;
         alturaInicio = transform.position.y;
         quietoDesde = -1f;

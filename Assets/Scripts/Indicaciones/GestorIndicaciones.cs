@@ -80,6 +80,15 @@ public class GestorIndicaciones : MonoBehaviour
 {
     public static GestorIndicaciones Instancia { get; private set; }
 
+    /// <summary>Si es true, <see cref="HUDSupervivencia"/> dibuja todo y el Canvas propio queda oculto.</summary>
+    public static bool HUDExterno;
+
+    public string BannerMensaje { get; private set; }
+    public TipoIndicacion BannerTipo { get; private set; }
+    public float BannerRestante => tiempoRestanteBanner;
+    public float BannerDuracion { get; private set; } = 1f;
+    public string PromptActual { get; private set; }
+
     [Header("Referencias UI Opcionales (se autogeneran si faltan)")]
     [SerializeField] Canvas canvasHUD;
     [SerializeField] Image panelBanner;
@@ -165,6 +174,7 @@ public class GestorIndicaciones : MonoBehaviour
 
     void Update()
     {
+        if (HUDExterno && canvasHUD != null && canvasHUD.enabled) canvasHUD.enabled = false;
         ActualizarTemporizadorBanner();
         ActualizarPanelJugador();
         ActualizarPanelMisiones();
@@ -195,6 +205,9 @@ public class GestorIndicaciones : MonoBehaviour
 
         prioridadActualBanner = estilo.Prioridad;
         tiempoRestanteBanner = Mathf.Max(1f, duracion);
+        BannerDuracion = tiempoRestanteBanner;
+        BannerMensaje = mensaje;
+        BannerTipo = tipo;
 
         if (panelBanner != null)
         {
@@ -211,6 +224,7 @@ public class GestorIndicaciones : MonoBehaviour
 
     public void EstablecerPromptInteraccion(string texto)
     {
+        PromptActual = texto;
         if (textoPromptInteraccion == null)
         {
             return;
@@ -392,7 +406,9 @@ public class GestorIndicaciones : MonoBehaviour
 
             CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.referenceResolution = EscalaUI.ReferenciaCanvas;   // HUD 1.3× más grande
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 1f;
             scaler.matchWidthOrHeight = 0.5f;
 
             canvasObj.AddComponent<GraphicRaycaster>();
@@ -407,12 +423,17 @@ public class GestorIndicaciones : MonoBehaviour
         {
             panelBanner = CrearPanel("BannerIndicacion", canvasHUD.transform,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -65f), new Vector2(860f, 70f),
+                new Vector2(0f, -65f), new Vector2(560f, 76f),
                 new Color(0.08f, 0.14f, 0.22f, 0.88f));
 
             textoBanner = CrearTexto("TextoBanner", panelBanner.transform,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
                 23, TextAnchor.MiddleCenter, Color.white);
+            // Mensajes largos: se achican un poco en lugar de salirse del cartel.
+            textoBanner.resizeTextForBestFit = true;
+            textoBanner.resizeTextMinSize = 15;
+            textoBanner.resizeTextMaxSize = 23;
+            textoBanner.verticalOverflow = VerticalWrapMode.Truncate;
             panelBanner.gameObject.SetActive(false);
         }
 
@@ -439,7 +460,7 @@ public class GestorIndicaciones : MonoBehaviour
         {
             Image panelMisiones = CrearPanel("PanelMisiones", canvasHUD.transform,
                 new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-240f, -185f), new Vector2(440f, 320f),
+                new Vector2(-230f, -185f), new Vector2(420f, 320f),
                 new Color(0.05f, 0.08f, 0.12f, 0.74f));
 
             textoMisionesYEstado = CrearTexto("TextoMisiones", panelMisiones.transform,

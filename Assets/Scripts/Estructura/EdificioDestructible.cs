@@ -525,8 +525,12 @@ public class EdificioDestructible : MonoBehaviour
     /// <summary>
     /// Explosión: revienta bloques, ventanas y puertas, empuja objetos y hiere a las personas en el radio.
     /// </summary>
+    /// <summary>Se dispara en cada explosión (el cielo raso, el fuego y los muebles reaccionan).</summary>
+    public static event System.Action<Vector3, float> AlExplotar;
+
     public static void Explosion(Vector3 centro, float radio, float dano, GameObject origen = null)
     {
+        AlExplotar?.Invoke(centro, radio);
         HashSet<IDanable> golpeados = new HashSet<IDanable>();
         foreach (Collider c in Physics.OverlapSphere(centro, radio, ~0, QueryTriggerInteraction.Ignore))
         {

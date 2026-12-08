@@ -353,12 +353,9 @@ public class GestorSimulacro : MonoBehaviour
             DetalleMisiones = detalle
         };
 
-        if (pantallaResultados == null)
-        {
-            pantallaResultados = PantallaResultados.ObtenerOCrear();
-        }
-
-        pantallaResultados.MostrarResultados(datos);
+        // Sin resumen de números: la cámara de muertes recorre a cada persona que no salió y
+        // termina con "pulsa R para reiniciar" (o, si salió todo perfecto, se despide y cierra el juego).
+        CamaraMuertes.Reproducir(datos, null);
     }
 
     public void ReiniciarSimulacro()

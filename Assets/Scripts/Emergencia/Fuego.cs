@@ -43,6 +43,10 @@ public class Fuego : PeligroAmbientalBase
     float ultimoAvisoInapagable = -99f;
 
     public bool Encendido => EstaActivo;
+
+    /// <summary>Todos los fuegos que existen (para el calor, los detectores y las personas).</summary>
+    public static readonly System.Collections.Generic.List<Fuego> Activos = new System.Collections.Generic.List<Fuego>();
+    bool apagadoSilencioso;
     public virtual bool PuedeApagarse => categoriaFuego == CategoriaTamanoFuego.PequenoApagable;
     public float PorcentajeIntensidad => resistenciaExtincion > 0f ? Mathf.Clamp01(vidaFuegoActual / resistenciaExtincion) : 1f;
 
@@ -75,6 +79,9 @@ public class Fuego : PeligroAmbientalBase
         }
     }
 
+    protected virtual void OnEnable() { if (!Activos.Contains(this)) Activos.Add(this); }
+    protected override void OnDisable() { Activos.Remove(this); base.OnDisable(); }
+
     protected virtual void Awake()
     {
         escalaInicial = transform.localScale;
@@ -101,6 +108,16 @@ public class Fuego : PeligroAmbientalBase
         if (humo != null) humo.Play();
         if (luz != null) luz.enabled = true;
         if (sonido != null) sonido.Play();
+        // Llamas, brasas y humo con partículas más reales (reemplazan las del prefab).
+        if (GetComponent<FuegoVisual>() == null) gameObject.AddComponent<FuegoVisual>();
+    }
+
+    /// <summary>Se extingue solo (se consumió lo que ardía): sin mensaje de "apagado con éxito".</summary>
+    public void ApagarSilencioso()
+    {
+        apagadoSilencioso = true;
+        Apagar();
+        apagadoSilencioso = false;
     }
 
     public virtual void Apagar()
@@ -119,6 +136,7 @@ public class Fuego : PeligroAmbientalBase
 
         objetivosDentro.Clear();
         AlApagarseFuego?.Invoke(this);
+        if (apagadoSilencioso) return;
 
         GestorIndicaciones.ObtenerOCrear().MostrarIndicacion(
             "¡Foco de fuego extinguido con éxito!",

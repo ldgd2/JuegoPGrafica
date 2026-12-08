@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -76,6 +77,27 @@ public static class ArranqueEscenarioFICCT
             eventos = edificio.AddComponent<EventosDinamicosEmergencia>();
         }
 
+        // 3a) Interior de facultad: cielo raso, lámparas, carteles, estantes, cafetería, detectores de humo…
+        if (GameObject.Find("Ambientacion_FICCT") == null && AmbientacionFICCT.Construir(edificio))
+        {
+            List<Vector3> detectores = new List<Vector3>();
+            List<int> pisos = new List<int>();
+            foreach (DetectorAmb d in AmbientacionFICCT.Datos.detectores)
+            {
+                detectores.Add(AmbientacionFICCT.P(d.p));
+                pisos.Add(d.piso);
+            }
+            SistemaFuego.Instancia.RegistrarDetectores(detectores, pisos);
+        }
+
+        // 3b) Muebles sueltos con física (pupitres, sillas, mesas) y comida/botiquines encima.
+        if (GameObject.Find("Mobiliario_Fisico") == null)
+        {
+            MobiliarioFisico.Preparar(edificio);
+            int provisiones = ProvisionesFICCT.Colocar(new GameObject("Provisiones").transform);
+            Debug.Log($"FICCT: {provisiones} provisiones repartidas.");
+        }
+
         // 4) Jugador: agarrar/lanzar objetos.
         ControladorPrimeraPersona jugador = Object.FindAnyObjectByType<ControladorPrimeraPersona>();
         if (jugador != null && jugador.GetComponent<ManipuladorObjetosFisicos>() == null)
@@ -89,6 +111,10 @@ public static class ArranqueEscenarioFICCT
         if (jugador != null && jugador.GetComponent<ComandanteNPC>() == null)
         {
             jugador.gameObject.AddComponent<ComandanteNPC>(); // dar órdenes a otras personas
+        }
+        if (jugador != null && jugador.GetComponent<HUDSupervivencia>() == null)
+        {
+            jugador.gameObject.AddComponent<HUDSupervivencia>(); // HUD nuevo (vida, inventario, acciones, F1)
         }
 
         // 5) Modo historia: llegas al parcial del 4.º piso y en medio ocurre la catástrofe.

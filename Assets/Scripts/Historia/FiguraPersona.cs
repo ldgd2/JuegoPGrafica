@@ -7,8 +7,11 @@ using UnityEngine;
 /// </summary>
 public static class FiguraPersona
 {
+    /// <summary>Persona 3D animada (modelos de Resources/Personas); si faltan, figura de primitivas.</summary>
     public static Transform Construir(Transform padre, IdentidadPersona id)
     {
+        PersonaAnimada p = PersonaAnimada.Construir(padre, id);
+        if (p != null) return p.transform;
         return Construir(padre, id.ColorRopa, id.ColorPiel, id.ColorPelo, id.EsMujer, id.Rol.StartsWith("Docente"));
     }
 
@@ -88,6 +91,13 @@ public static class FiguraPersona
         // Pies del NPC = origen del objeto raíz.
         ancla.position = npc.transform.position;
         ancla.rotation = npc.transform.rotation;
-        Construir(ancla, id);
+        Transform figura = Construir(ancla, id);
+
+        // El modelo animado ya "camina": se quita el rebote artificial del cuerpo.
+        if (figura != null && figura.GetComponent<PersonaAnimada>() != null)
+        {
+            MotorMovimientoNavMesh motor = npc.GetComponent<MotorMovimientoNavMesh>();
+            if (motor != null) motor.InicializarCuerpoVisual(cuerpo, 0f, 3f);
+        }
     }
 }

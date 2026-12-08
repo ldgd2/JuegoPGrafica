@@ -11,9 +11,11 @@ using UnityEngine.InputSystem;
 ///  1. INTRO     Pantalla negra con la historia mientras se construye el NavMesh del edificio.
 ///  2. LLEGADA   Llegas tarde al segundo parcial. Debes subir al Aula Norte 2 del 4.º piso.
 ///               El edificio funciona normal: 27 personas caminan por pasillos y aulas.
-///  3. EN EL AULA  El docente te recibe… se siente un olor a cable quemado… un temblor…
-///  4. CATÁSTROFE  ¡Explosión en el laboratorio del 3.er piso! Vidrios estallan, se cortan las luces,
-///               suena la alarma, cae parte del techo y empieza el fuego.
+///  3. EN EL AULA  El docente dicta la clase. En el 3.er piso, el tablero del laboratorio chisporrotea…
+///  4. INCENDIO  Cortocircuito: se va la luz del 3.er piso y se prenden las cajas de cartón junto al tablero.
+///               Nadie lo nota: el fuego crece solo (madera, papel, sillas). La alarma NO suena hasta que un
+///               detector de humo lo detecta (o alguien pulsa un pulsador, que ahora sí funciona).
+///  5. CATÁSTROFE  Revientan las baterías del laboratorio, cae el cielo raso, se corta la luz en todo el edificio.
 ///  5. ESCAPE    El fuego y el humo se propagan piso por piso. La escalera principal se derrumba,
 ///               luego el vestíbulo arde. Hay que rescatar heridos y llegar al patio antes del colapso.
 ///
@@ -21,7 +23,7 @@ using UnityEngine.InputSystem;
 /// </summary>
 public class DirectorHistoriaFICCT : MonoBehaviour
 {
-    enum Fase { Intro, Llegada, EnAula, Catastrofe, Escape }
+    enum Fase { Intro, Llegada, EnAula, Incendio, Catastrofe, Escape }
 
     [Header("Tiempos")]
     [SerializeField] float minutosHastaColapso = 7f;
@@ -42,6 +44,10 @@ public class DirectorHistoriaFICCT : MonoBehaviour
 
     // ── Estado ──
     Fase fase = Fase.Intro;
+    static DirectorHistoriaFICCT actual;
+
+    /// <summary>True mientras se muestra la pantalla de introducción (el HUD se oculta).</summary>
+    public static bool EnIntro => actual != null && actual.fase == Fase.Intro;
     GameObject edificio;
     ControladorPrimeraPersona controlador;
     Transform jugador;
@@ -76,6 +82,11 @@ public class DirectorHistoriaFICCT : MonoBehaviour
 
     AudioSource fuenteFx;
     AudioSource fuenteSirena;
+    AudioSource fuenteTablero;
+    Vector3 posTablero;
+    Vector3 origenIncendio;
+    bool alarmaSonando;
+    float proximaChispa;
     GUIStyle estiloIntro, estiloTitulo, estiloPanel, estiloSub, estiloMarcador, estiloPequeno;
     Texture2D texturaFondo;
 
@@ -83,6 +94,7 @@ public class DirectorHistoriaFICCT : MonoBehaviour
 
     public void Inicializar(GameObject raizEdificio)
     {
+        actual = this;
         edificio = raizEdificio;
     }
 
@@ -122,6 +134,7 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         controlador.enabled = false;
 
         ReubicarFuegosDeLaEscena();
+        PrepararTablero();
         CrearPuntoEncuentroYSalidas();
         CrearMisiones();
 
@@ -176,7 +189,8 @@ public class DirectorHistoriaFICCT : MonoBehaviour
             if (!c.enabled) continue;
             string n = c.gameObject.name;
             bool excluir = c.isTrigger || c.attachedRigidbody != null || c is CharacterController ||
-                           n.StartsWith("Puerta_") || n.StartsWith("Vidrio_") || n.StartsWith("Obstaculo_");
+                           n.StartsWith("Puerta_") || n.StartsWith("Vidrio_") || n.StartsWith("Obstaculo_") ||
+                           n.StartsWith("CieloRaso");
             if (excluir)
             {
                 c.enabled = false;
@@ -266,20 +280,24 @@ public class DirectorHistoriaFICCT : MonoBehaviour
             hayObjetivo = false;
             if (JugadorEnAula())
             {
-                yield return Decir("Docente: Llega justo. Guarde el celular, el examen empieza en un minuto.", 4f);
+                yield return Decir("Docente: Llega justo. Siéntese, estamos repasando antes del examen.", 4f);
                 if (fase != Fase.EnAula) yield break;
-                yield return Decir("Compañera: Oye… ¿sientes ese olor? Huele a cable quemado…", 3.5f);
+                yield return Decir("Docente: …entonces, cuando dos procesos esperan un recurso que tiene el otro, ¿qué tenemos?", 5f);
                 if (fase != Fase.EnAula) yield break;
-                yield return Decir("Docente: Seguro es el laboratorio de abajo otra vez. Tranquilos.", 3.5f);
+                yield return Decir("Compañero: ¿Interbloqueo, inge?", 2.5f);
+                if (fase != Fase.EnAula) yield break;
+                yield return Decir("Docente: Exacto. Deadlock. Y las cuatro condiciones de Coffman son…", 5f);
+                if (fase != Fase.EnAula) yield break;
+                yield return Esperar(6f);
             }
             else
             {
-                yield return Decir("Tú: (¿Qué es ese olor? Viene del laboratorio del 3.er piso…)", 3f);
+                yield return Decir("Tú: (Ya voy tardísimo…)", 3f);
             }
 
             if (fase == Fase.EnAula)
             {
-                yield return Catastrofe(false);
+                yield return Incendio(false);
             }
         }
     }
@@ -326,77 +344,94 @@ public class DirectorHistoriaFICCT : MonoBehaviour
     {
         if (fase == Fase.Llegada || fase == Fase.EnAula)
         {
-            StartCoroutine(Catastrofe(true));
+            // Algo inició la emergencia antes de tiempo: el incendio empieza ya.
+            StartCoroutine(Incendio(true));
+        }
+        else if (fase == Fase.Incendio)
+        {
+            StartCoroutine(SuenaLaAlarma());
         }
     }
 
     // ─────────────────────────────── Catástrofe ───────────────────────────────
 
-    IEnumerator Catastrofe(bool inmediata)
+    /// <summary>
+    /// El accidente: un cortocircuito en el tablero del laboratorio prende las cajas de cartón de al lado.
+    /// No suena ninguna alarma: el fuego crece solo hasta que un detector de humo lo detecta.
+    /// </summary>
+    IEnumerator Incendio(bool inmediato)
     {
-        if (fase == Fase.Catastrofe || fase == Fase.Escape)
-        {
-            yield break;
-        }
-        fase = Fase.Catastrofe;
+        if (fase == Fase.Incendio || fase == Fase.Catastrofe || fase == Fase.Escape) yield break;
+        fase = Fase.Incendio;
         hayObjetivo = false;
 
-        if (!inmediata)
+        // Cortocircuito: arco eléctrico, chispazo, parpadeo y se va la luz del 3.er piso.
+        if (fuenteTablero != null)
         {
-            // Temblor previo y parpadeo de luces
-            fuenteFx.PlayOneShot(SonidosSintetizados.Retumbo(2.5f), 0.9f);
-            controlador.AplicarSacudida(2.5f, 2.2f);
-            StartCoroutine(ParpadearLuces(2.2f));
-            DecirSinEsperar("…", 2f);
-            yield return new WaitForSeconds(2.2f);
+            fuenteTablero.Stop();
+            fuenteTablero.PlayOneShot(SonidosSintetizados.Chispazo(), 1f);
+        }
+        for (int k = 0; k < 6; k++) CrearDestello(posTablero + Random.insideUnitSphere * 0.4f, new Color(0.6f, 0.75f, 1f), 9f, 6f, 0.15f);
+        float finParpadeo = Time.time + 1.6f;
+        while (Time.time < finParpadeo)
+        {
+            AmbientacionFICCT.EstadoLuz(3, Random.value > 0.5f, Random.Range(0.3f, 1f));
+            yield return new WaitForSeconds(Random.Range(0.05f, 0.18f));
+        }
+        AmbientacionFICCT.CortarLuz(3);
+
+        int prendidos = SistemaFuego.EncenderCerca(origenIncendio, 2.5f, 3);
+        if (prendidos == 0)
+        {
+            // Sin nada combustible cerca (por si acaso): un foco pequeño apagable en el rincón del tablero.
+            CrearFuego(origenIncendio, false, 0.9f);
+        }
+        Debug.Log($"FICCT: cortocircuito en el tablero del laboratorio ({prendidos} objetos encendidos).");
+
+        if (JugadorEnPiso(4))
+        {
+            yield return Esperar(2f);
+            yield return Decir("Compañera: ¿Escucharon eso? Abajo se fue la luz…", 3.5f);
+            yield return Decir("Docente: Otra vez el laboratorio. Ya vendrá mantenimiento. Sigamos.", 3.5f);
+        }
+        else if (JugadorEnPiso(3))
+        {
+            yield return Decir("Tú: (¡¿Qué fue ese chispazo?! …se fue la luz en todo el piso.)", 3.5f);
         }
 
-        // ¡EXPLOSIÓN!
-        Vector3 centroLab = CoordenadasFICCT.B(-16f, 0f, CoordenadasFICCT.PisoP3 + 1f);
-        fuenteFx.PlayOneShot(SonidosSintetizados.Explosion(), 1f);
-        alphaFlash = 1f;
-        controlador.AplicarSacudida(11f, 1.8f);
-        CrearDestello(centroLab, new Color(1f, 0.6f, 0.25f), 60f, 40f, 1.2f);
-        // La explosión revienta de verdad los muros y la fachada del laboratorio.
-        EdificioDestructible.Explosion(centroLab, 10f, 950f, gameObject);
+        // El fuego crece por su cuenta; si a los 75 s ningún detector lo vio, alguien abajo pulsa la alarma.
+        float limite = Time.time + (inmediato ? 3f : 75f);
+        while (!alarmaSonando && Time.time < limite) yield return null;
+        if (!alarmaSonando && GestorEmergencia.Instancia != null && !GestorEmergencia.Instancia.EmergenciaIniciada)
+        {
+            Aviso("Alguien activó un pulsador de alarma en el 3.er piso.", TipoIndicacion.Advertencia);
+            GestorEmergencia.Instancia.IniciarEmergencia();
+        }
+        if (!alarmaSonando) yield return SuenaLaAlarma();
+    }
 
-        // Si nadie disparó la alarma, la catástrofe la dispara.
+    bool JugadorEnPiso(int piso) => CoordenadasFICCT.PisoDeAltura(jugador.position.y) == piso;
+
+    /// <summary>Recién ahora suena la alarma: la gente se levanta y empieza la evacuación.</summary>
+    IEnumerator SuenaLaAlarma()
+    {
+        if (alarmaSonando) yield break;
+        alarmaSonando = true;
         if (GestorEmergencia.Instancia != null && !GestorEmergencia.Instancia.EmergenciaIniciada)
         {
             GestorEmergencia.Instancia.IniciarEmergencia();
         }
-        HumoAmbiente humo = FindAnyObjectByType<HumoAmbiente>();
-        if (humo != null) humo.Activar();
-
+        fuenteSirena.clip = SonidosSintetizados.Sirena();
+        fuenteSirena.Play();
         if (GestorSimulacro.Instancia != null)
         {
             GestorSimulacro.Instancia.ConfigurarTiempoLimite(minutosHastaColapso * 60f);
         }
 
-        // Focos iniciales en el laboratorio del 3.er piso
-        CrearFuego(CoordenadasFICCT.B(-16f, -2f, CoordenadasFICCT.PisoP3), true, 3.2f);
-        CrearFuego(CoordenadasFICCT.B(-20f, 10f, CoordenadasFICCT.PisoP3), true, 2.6f);
-        CrearFuego(CoordenadasFICCT.B(-9f, -14f, CoordenadasFICCT.PisoP3), false, 1.2f);
-        CrearFuego(CoordenadasFICCT.B(2f, -8f, CoordenadasFICCT.PisoP3), false, 1.1f);
-        CrearHumo(-16f, 4f, CoordenadasFICCT.PisoP3, 24f, 56f, 10f);
-
-        // Vidrios que estallan por la onda expansiva (laboratorio y cerca del jugador)
-        RomperVentanasCerca(centroLab, 22f);
-        RomperVentanasCerca(jugador.position, 9f);
-
-        yield return new WaitForSeconds(0.6f);
-        if (eventos != null)
-        {
-            eventos.ForzarDesprendimientoCerca();
-        }
-
-        fuenteSirena.clip = SonidosSintetizados.Sirena();
-        fuenteSirena.Play();
-
-        yield return Decir("¡¡EXPLOSIÓN EN EL LABORATORIO DEL 3.er PISO!!", 3f);
-        fuenteFx.PlayOneShot(SonidosSintetizados.Crujido(), 0.8f);
-        if (eventos != null) eventos.ForzarCaidaLuminaria();
-        yield return Decir("Docente: ¡TODOS AFUERA! ¡Agáchense si hay humo y bajen por las escaleras!", 3.5f);
+        fase = Fase.Catastrofe;
+        Aviso("¡ALARMA DE INCENDIO! Fuego en el laboratorio de cómputo del 3.er piso.", TipoIndicacion.PeligroCritico);
+        yield return Decir("Docente: ¡Eso es la alarma! Dejen todo, ¡salgan en orden por las escaleras!", 3.5f);
+        yield return Decir("Docente: ¡No usen el ascensor! ¡Si hay humo, agáchense!", 3f);
         yield return Decir("Compañera: No… no puedo moverme… (está en shock: guíala con [E])", 3.5f);
 
         fase = Fase.Escape;
@@ -404,13 +439,43 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         StartCoroutine(PropagacionDelDesastre());
     }
 
+    /// <summary>Las baterías de respaldo del laboratorio revientan con el calor.</summary>
+    void ExplosionBaterias()
+    {
+        Vector3 centroLab = CoordenadasFICCT.B(-16f, -6f, CoordenadasFICCT.PisoP3 + 1f);
+        fuenteFx.PlayOneShot(SonidosSintetizados.Explosion(), 1f);
+        alphaFlash = JugadorEnPiso(3) ? 1f : 0.45f;
+        controlador.AplicarSacudida(JugadorEnPiso(3) ? 11f : 6f, 1.8f);
+        CrearDestello(centroLab, new Color(1f, 0.6f, 0.25f), 60f, 40f, 1.2f);
+        EdificioDestructible.Explosion(centroLab, 9f, 850f, gameObject);
+        SistemaFuego.OndaDeCalor(centroLab, 9f, 600f);
+        AmbientacionFICCT.CortarLuz(0);
+        HumoAmbiente humo = FindAnyObjectByType<HumoAmbiente>();
+        if (humo != null) humo.Activar();
+        CrearHumo(-16f, 4f, CoordenadasFICCT.PisoP3, 24f, 56f, 8f);
+        RomperVentanasCerca(centroLab, 22f);
+        if (Vector3.Distance(jugador.position, centroLab) < 30f) RomperVentanasCerca(jugador.position, 9f);
+        if (eventos != null)
+        {
+            eventos.ForzarDesprendimientoCerca();
+            eventos.ForzarCaidaLuminaria();
+        }
+    }
+
     IEnumerator PropagacionDelDesastre()
     {
         float p2 = CoordenadasFICCT.PisoP2, p3 = CoordenadasFICCT.PisoP3, p4 = CoordenadasFICCT.PisoP4, p1 = CoordenadasFICCT.PisoP1;
 
+        yield return Esperar(20f);
+        ExplosionBaterias();
+        Aviso("¡EXPLOSIÓN en el laboratorio del 3.er piso! Se cortó la luz en todo el edificio.", TipoIndicacion.PeligroCritico);
+        fuenteFx.PlayOneShot(SonidosSintetizados.Crujido(), 0.8f);
+
         yield return Esperar(25f);
-        CrearFuego(CoordenadasFICCT.B(-16f, 0f, p4), true, 3f);
-        CrearFuego(CoordenadasFICCT.B(4f, -22f, p4), false, 1.2f);
+        // El fuego sube por el ducto de cables al 4.º piso (Lab de Redes, encima del laboratorio).
+        if (SistemaFuego.EncenderCerca(CoordenadasFICCT.B(-16f, 0f, p4 + 0.5f), 6f, 3) == 0)
+            CrearFuego(CoordenadasFICCT.B(-16f, 0f, p4), false, 1.4f);
+        CrearFuego(CoordenadasFICCT.B(-16f, 0f, p4), true, 2.2f);
         CrearHumo(0f, 0f, p4, 56f, 98f, 6f);
         CrearHumo(0f, 0f, p3, 56f, 98f, 5f);
         Aviso("El fuego subió al 4.º piso. ¡El humo baja por los pasillos: agáchate [Ctrl/C]!", TipoIndicacion.PeligroCritico);
@@ -431,8 +496,11 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         Aviso("¡DERRUMBE en la ESCALERA PRINCIPAL (entre el 3.er y 2.º piso)! Usa la escalera de EMERGENCIA (lado este) o despeja los escombros.", TipoIndicacion.PeligroCritico);
 
         yield return Esperar(25f);
-        CrearFuego(CoordenadasFICCT.B(-12f, -5f, p2), true, 2.4f);
-        CrearFuego(CoordenadasFICCT.B(5f, 10f, p2), false, 1.2f);
+        // Cortocircuito en el tablero del 2.º piso por la sobrecarga.
+        Vector3 tablero2 = CoordenadasFICCT.B(-5f, -19.4f, p2 + 1.2f);
+        for (int k = 0; k < 4; k++) CrearDestello(tablero2 + Random.insideUnitSphere * 0.4f, new Color(0.6f, 0.75f, 1f), 8f, 6f, 0.15f);
+        if (SistemaFuego.EncenderCerca(tablero2, 4f, 2) == 0) CrearFuego(CoordenadasFICCT.B(-5.5f, -18f, p2), false, 1.1f);
+        CrearFuego(CoordenadasFICCT.B(-12f, -5f, p2), true, 2f);
         CrearHumo(0f, 0f, p2, 56f, 98f, 4f);
         Aviso("El fuego se propaga al 2.º piso.", TipoIndicacion.Advertencia);
 
@@ -460,6 +528,7 @@ public class DirectorHistoriaFICCT : MonoBehaviour
                 Fuego elegido = activos[Random.Range(0, activos.Count)];
                 Vector3 p = elegido.transform.position + Vector3.up * 4f + Random.insideUnitSphere * 3f;
                 EdificioDestructible.Explosion(p, 4.5f, 320f, gameObject);
+                CieloRaso.Derribar(elegido.transform.position + Vector3.up * 3f, 3f);
             }
         }
     }
@@ -618,6 +687,45 @@ public class DirectorHistoriaFICCT : MonoBehaviour
 
     // ─────────────────────────────── Personas ───────────────────────────────
 
+    /// <summary>El tablero eléctrico del laboratorio (3.er piso): zumba y chisporrotea antes del accidente.</summary>
+    void PrepararTablero()
+    {
+        Transform panel = CoordenadasFICCT.BuscarHijo(edificio.transform, "Panel_Electrico_P3_01");
+        posTablero = panel != null ? panel.position : CoordenadasFICCT.B(-5f, -19.4f, 24f);
+        origenIncendio = posTablero;
+        if (AmbientacionFICCT.Datos != null && AmbientacionFICCT.Datos.origenes != null && AmbientacionFICCT.Datos.origenes.Length > 0)
+        {
+            origenIncendio = AmbientacionFICCT.P(AmbientacionFICCT.Datos.origenes[0].p);
+        }
+        GameObject go = new GameObject("Sonido_Tablero_Lab");
+        go.transform.position = posTablero;
+        fuenteTablero = go.AddComponent<AudioSource>();
+        fuenteTablero.clip = SonidosSintetizados.Zumbido();
+        fuenteTablero.loop = true;
+        fuenteTablero.spatialBlend = 1f;
+        fuenteTablero.volume = 0.35f;
+        fuenteTablero.minDistance = 1.5f;
+        fuenteTablero.maxDistance = 14f;
+        fuenteTablero.rolloffMode = AudioRolloffMode.Linear;
+        fuenteTablero.Play();
+        proximaChispa = Time.time + 5f;
+    }
+
+    GameObject ultimoCreado;
+
+    /// <summary>Agrega una actividad (clase, caminar, charla, banca) al último NPC creado.</summary>
+    ActividadNPC Actividad(TipoActividad tipo, AulaAmb aula = null)
+    {
+        if (ultimoCreado == null) return null;
+        ActividadNPC a = ultimoCreado.AddComponent<ActividadNPC>();
+        a.Tipo = tipo;
+        a.Aula = aula;
+        return a;
+    }
+
+    Vector2 PuntoEnAula(AulaAmb a, float margen = 1.2f) =>
+        new Vector2(Random.Range(a.min[0] + margen, a.max[0] - margen), Random.Range(a.min[1] + margen, a.max[1] - margen));
+
     void GenerarPersonas()
     {
         GameObject prefab = Resources.Load<GameObject>("FICCT/Persona");
@@ -628,34 +736,125 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         }
 
         Transform contenedor = new GameObject("Personas_FICCT").transform;
-        float p1 = CoordenadasFICCT.PisoP1, p2 = CoordenadasFICCT.PisoP2, p3 = CoordenadasFICCT.PisoP3, p4 = CoordenadasFICCT.PisoP4;
+        float p2 = CoordenadasFICCT.PisoP2, p3 = CoordenadasFICCT.PisoP3, p4 = CoordenadasFICCT.PisoP4;
         int creadas = 0;
+        ActividadNPC.Reiniciar();
+        DatosAmbientacion datos = AmbientacionFICCT.Datos;
 
-        // Tu curso en el Aula Norte 2 (4.º piso)
-        creadas += Crear<NPCEvacuador>(prefab, contenedor, "Docente", 2f, 47.5f, p4, new Color(0.15f, 0.18f, 0.25f), 1.2f);
-        for (int i = 0; i < 5; i++)
+        // Tu curso: Aula Norte 2 (Aula 412, 4.º piso)
+        AulaAmb miAula = AmbientacionFICCT.AulaPorNombre("Aula 412");
+        if (miAula != null)
         {
-            creadas += Crear<NPCEvacuador>(prefab, contenedor, $"Companero_{i + 1}", -1f + i * 2.2f, 42f + (i % 2) * 2.5f, p4, ColorAlumno(), 1.5f);
-        }
-        creadas += Crear<NPCDesorientado>(prefab, contenedor, "Companera_EnShock", 5f, 44.5f, p4, new Color(0.95f, 0.78f, 0.18f), 1f);
-
-        // Pasillos y aulas de cada piso (el pasillo central está en X = 5)
-        float[] pasillo = { -30f, -8f, 12f, 26f };
-        float[] pisos = { p1, p2, p3, p4 };
-        for (int piso = 0; piso < 4; piso++)
-        {
-            int cantidad = piso == 3 ? 3 : 4;
-            for (int i = 0; i < cantidad; i++)
+            float z = AmbientacionFICCT.PisoZ(miAula.piso);
+            creadas += Crear<NPCEvacuador>(prefab, contenedor, "Docente", miAula.pizarra[0] - miAula.frente[0] * 1.6f, miAula.pizarra[1] - miAula.frente[1] * 1.6f, z, new Color(0.15f, 0.18f, 0.25f), 1.2f);
+            Actividad(TipoActividad.DocenteEnClase, miAula);
+            for (int i = 0; i < 10; i++)
             {
-                creadas += Crear<NPCEvacuador>(prefab, contenedor, $"Persona_P{piso + 1}_{i + 1}", 5f + Random.Range(-1f, 1f),
-                    pasillo[i % pasillo.Length] + Random.Range(-2f, 2f), pisos[piso], ColorAlumno(), 7f);
+                Vector2 q = PuntoEnAula(miAula);
+                creadas += Crear<NPCEvacuador>(prefab, contenedor, $"Companero_{i + 1}", q.x, q.y, z, ColorAlumno(), 1.5f);
+                Actividad(TipoActividad.AlumnoEnClase, miAula);
+            }
+            Vector2 c = PuntoEnAula(miAula);
+            creadas += Crear<NPCDesorientado>(prefab, contenedor, "Companera_EnShock", c.x, c.y, z, new Color(0.95f, 0.78f, 0.18f), 1f);
+            Actividad(TipoActividad.AlumnoEnClase, miAula);
+        }
+        else
+        {
+            creadas += Crear<NPCEvacuador>(prefab, contenedor, "Docente", 2f, 47.5f, p4, new Color(0.15f, 0.18f, 0.25f), 1.2f);
+            creadas += Crear<NPCDesorientado>(prefab, contenedor, "Companera_EnShock", 5f, 44.5f, p4, new Color(0.95f, 0.78f, 0.18f), 1f);
+        }
+
+        if (datos != null)
+        {
+            // Las demás aulas con clase: un docente dictando y alumnos sentados.
+            int nAula = 0;
+            foreach (AulaAmb a in datos.aulas)
+            {
+                if (!a.clase || a == miAula) continue;
+                float z = AmbientacionFICCT.PisoZ(a.piso);
+                bool grande = a.nombre.Contains("Auditorio");
+                if (a.docente)
+                {
+                    creadas += Crear<NPCEvacuador>(prefab, contenedor, $"Docente_{a.nombre}", a.pizarra[0] - a.frente[0] * 1.6f, a.pizarra[1] - a.frente[1] * 1.6f, z, new Color(0.15f, 0.18f, 0.25f), 1.2f);
+                    Actividad(TipoActividad.DocenteEnClase, a);
+                }
+                int alumnos = grande ? 8 : (a.lab ? 4 : 3 + (nAula % 2));
+                for (int i = 0; i < alumnos; i++)
+                {
+                    Vector2 q = PuntoEnAula(a);
+                    creadas += Crear<NPCEvacuador>(prefab, contenedor, $"Alumno_{a.nombre}_{i + 1}", q.x, q.y, z, ColorAlumno(), 1.5f);
+                    Actividad(TipoActividad.AlumnoEnClase, a);
+                }
+                nAula++;
+            }
+
+            // Pasillos: gente que camina, grupos que charlan y gente sentada en bancas y mesas.
+            List<PuntoAmb> interes = new List<PuntoAmb>(), charla = new List<PuntoAmb>(), banca = new List<PuntoAmb>(), mesa = new List<PuntoAmb>();
+            foreach (PuntoAmb pt in datos.puntos)
+            {
+                Vector3 w = AmbientacionFICCT.P(pt.p);
+                switch (pt.tipo)
+                {
+                    case "interes": interes.Add(pt); ActividadNPC.PuntosInteres.Add(w); break;
+                    case "maquina": ActividadNPC.PuntosInteres.Add(w); break;
+                    case "charla": charla.Add(pt); break;
+                    case "banca": banca.Add(pt); ActividadNPC.PuntosInteres.Add(w); break;
+                    case "mesa": mesa.Add(pt); break;
+                }
+            }
+
+            for (int i = 0; i < 16 && interes.Count > 0; i++)
+            {
+                PuntoAmb pt = interes[Random.Range(0, interes.Count)];
+                creadas += Crear<NPCEvacuador>(prefab, contenedor, $"Caminante_{i + 1}", pt.p[0] + Random.Range(-2f, 2f), pt.p[1] + Random.Range(-2f, 2f), pt.p[2], ColorAlumno(), 7f);
+                Actividad(TipoActividad.Caminante);
+            }
+
+            Barajar(charla);
+            for (int g = 0; g < Mathf.Min(5, charla.Count); g++)
+            {
+                PuntoAmb pt = charla[g];
+                Vector3 centro = AmbientacionFICCT.P(pt.p);
+                int n = Random.Range(2, 4);
+                for (int k = 0; k < n; k++)
+                {
+                    float ang = k * Mathf.PI * 2f / n + Random.value * 0.4f;
+                    float bx = pt.p[0] + Mathf.Cos(ang) * 0.75f, by = pt.p[1] + Mathf.Sin(ang) * 0.75f;
+                    creadas += Crear<NPCEvacuador>(prefab, contenedor, $"Charla_{g + 1}_{k + 1}", bx, by, pt.p[2], ColorAlumno(), 3f);
+                    ActividadNPC a = Actividad(TipoActividad.Charla);
+                    if (a != null) { a.Punto = CoordenadasFICCT.B(bx, by, pt.p[2]); a.MirarHacia = centro; }
+                }
+            }
+
+            Barajar(banca);
+            for (int i = 0; i < Mathf.Min(5, banca.Count); i++)
+            {
+                PuntoAmb pt = banca[i];
+                float bx = pt.p[0] - 0.25f;
+                creadas += Crear<NPCEvacuador>(prefab, contenedor, $"EnBanca_{i + 1}", pt.p[0] + 0.6f, pt.p[1], pt.p[2], ColorAlumno(), 3f);
+                ActividadNPC a = Actividad(TipoActividad.Sentado);
+                if (a != null) { a.Punto = CoordenadasFICCT.B(bx, pt.p[1], pt.p[2]); a.MirarHacia = CoordenadasFICCT.B(bx + 2f, pt.p[1], pt.p[2]); a.Escribiendo = Random.value < 0.3f; }
+            }
+
+            Barajar(mesa);
+            for (int i = 0; i < Mathf.Min(5, mesa.Count); i++)
+            {
+                PuntoAmb pt = mesa[i];
+                int n = Random.Range(1, 3);
+                for (int k = 0; k < n; k++)
+                {
+                    float ang = (45f + k * 180f) * Mathf.Deg2Rad;
+                    float bx = pt.p[0] + Mathf.Cos(ang) * 0.85f, by = pt.p[1] + Mathf.Sin(ang) * 0.85f;
+                    creadas += Crear<NPCEvacuador>(prefab, contenedor, $"EnMesa_{i + 1}_{k + 1}", pt.p[0] + Mathf.Cos(ang) * 1.6f, pt.p[1] + Mathf.Sin(ang) * 1.6f, pt.p[2], ColorAlumno(), 3f);
+                    ActividadNPC a = Actividad(TipoActividad.Sentado);
+                    if (a != null) { a.Punto = CoordenadasFICCT.B(bx, by, pt.p[2]); a.MirarHacia = CoordenadasFICCT.B(pt.p[0], pt.p[1], pt.p[2]); a.Escribiendo = true; }
+                }
             }
         }
-        creadas += Crear<NPCEvacuador>(prefab, contenedor, "Persona_Auditorio", -16f, 4f, p1, ColorAlumno(), 4f);
-        creadas += Crear<NPCEvacuador>(prefab, contenedor, "Persona_Laboratorio", -16f, -6f, p3, ColorAlumno(), 4f);
 
         // Persona desorientada en el 2.º piso
         creadas += Crear<NPCDesorientado>(prefab, contenedor, "Persona_Desorientada_P2", 5f, -20f, p2, new Color(0.95f, 0.78f, 0.18f), 2f);
+        Actividad(TipoActividad.Caminante);
 
         // Heridos / atrapados (requieren al jugador)
         creadas += Crear<NPCAtrapadoHerido>(prefab, contenedor, "Herido_LabRedes_P4", -7.5f, 14.5f, p4, new Color(0.92f, 0.25f, 0.25f), 0.5f);
@@ -665,9 +864,19 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         Debug.Log($"DirectorHistoriaFICCT: {creadas} personas generadas en los 4 pisos.");
     }
 
+    static void Barajar<T>(List<T> l)
+    {
+        for (int i = l.Count - 1; i > 0; i--)
+        {
+            int j = Random.Range(0, i + 1);
+            (l[i], l[j]) = (l[j], l[i]);
+        }
+    }
+
     int Crear<T>(GameObject prefab, Transform contenedor, string nombre, float bx, float by, float bz, Color color, float radioRutina)
         where T : NPCBase
     {
+        ultimoCreado = null;
         Vector3 deseado = CoordenadasFICCT.B(bx, by, bz);
         if (!NavMesh.SamplePosition(deseado, out NavMeshHit hit, 3f, NavMesh.AllAreas))
         {
@@ -715,6 +924,7 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         FiguraPersona.VestirNPC(go, id);
         go.AddComponent<InventarioPersona>().GenerarAlAzar(rol.StartsWith("Docente"));
         go.AddComponent<CaidaNPC>();
+        ultimoCreado = go;
         return 1;
     }
 
@@ -857,6 +1067,14 @@ public class DirectorHistoriaFICCT : MonoBehaviour
 
         if (alphaFlash > 0f) alphaFlash = Mathf.Max(0f, alphaFlash - Time.deltaTime * 0.9f);
 
+        // Antes del accidente el tablero del laboratorio zumba y suelta chispas de vez en cuando.
+        if ((fase == Fase.Llegada || fase == Fase.EnAula) && fuenteTablero != null && Time.time >= proximaChispa)
+        {
+            proximaChispa = Time.time + Random.Range(6f, 16f);
+            CrearDestello(posTablero + Random.insideUnitSphere * 0.3f, new Color(0.6f, 0.75f, 1f), 5f, 4f, 0.12f);
+            fuenteTablero.PlayOneShot(SonidosSintetizados.Chispazo(), 0.25f);
+        }
+
         // Avisos al cambiar de piso
         if (fase != Fase.Intro)
         {
@@ -933,13 +1151,14 @@ public class DirectorHistoriaFICCT : MonoBehaviour
 
     void OnGUI()
     {
+        EscalaUI.Aplicar();
         PrepararEstilos();
 
         // Flash blanco de la explosión
         if (alphaFlash > 0f)
         {
             GUI.color = new Color(1f, 0.95f, 0.85f, alphaFlash);
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), texturaFondo);
+            GUI.DrawTexture(new Rect(0, 0, EscalaUI.Ancho, EscalaUI.Alto), texturaFondo);
             GUI.color = Color.white;
         }
 
@@ -952,7 +1171,7 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         if (alphaNegro > 0f)
         {
             GUI.color = new Color(0f, 0f, 0f, alphaNegro);
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), texturaFondo);
+            GUI.DrawTexture(new Rect(0, 0, EscalaUI.Ancho, EscalaUI.Alto), texturaFondo);
             GUI.color = Color.white;
         }
 
@@ -961,7 +1180,7 @@ public class DirectorHistoriaFICCT : MonoBehaviour
 
         if (!string.IsNullOrEmpty(subtitulo) && Time.time < subtituloHasta)
         {
-            Rect r = new Rect(Screen.width * 0.15f, Screen.height - 190f, Screen.width * 0.7f, 60f);
+            Rect r = new Rect(EscalaUI.Ancho * 0.15f, EscalaUI.Alto - 190f, EscalaUI.Ancho * 0.7f, 60f);
             GUI.color = new Color(0f, 0f, 0f, 0.55f);
             GUI.DrawTexture(r, texturaFondo);
             GUI.color = Color.white;
@@ -972,15 +1191,15 @@ public class DirectorHistoriaFICCT : MonoBehaviour
     void DibujarIntro()
     {
         GUI.color = Color.black;
-        GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), texturaFondo);
+        GUI.DrawTexture(new Rect(0, 0, EscalaUI.Ancho, EscalaUI.Alto), texturaFondo);
         GUI.color = Color.white;
 
-        float y = Screen.height * 0.22f;
+        float y = EscalaUI.Alto * 0.22f;
         for (int i = 0; i <= lineasVisibles && i < lineasIntro.Length; i++)
         {
             string linea = lineasIntro[i];
             if (i == lineasVisibles) linea = linea.Substring(0, Mathf.Clamp(caracteresLineaActual, 0, linea.Length));
-            GUI.Label(new Rect(Screen.width * 0.1f, y, Screen.width * 0.8f, 40f), linea, i < 2 ? estiloTitulo : estiloIntro);
+            GUI.Label(new Rect(EscalaUI.Ancho * 0.1f, y, EscalaUI.Ancho * 0.8f, 40f), linea, i < 2 ? estiloTitulo : estiloIntro);
             y += 40f;
         }
 
@@ -994,42 +1213,55 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         {
             estado = introTerminada ? "Pulsa [ESPACIO] para comenzar" : "";
         }
-        GUI.Label(new Rect(0, Screen.height - 120f, Screen.width, 40f), estado, estiloTitulo);
-        GUI.Label(new Rect(0, Screen.height - 60f, Screen.width, 40f),
-            "WASD mover · Shift correr · Ctrl/C agacharse · Espacio saltar · E interactuar · F agarrar · Clic der. lanzar · Clic izq. usar herramienta",
+        GUI.Label(new Rect(0, EscalaUI.Alto - 120f, EscalaUI.Ancho, 40f), estado, estiloTitulo);
+        GUI.Label(new Rect(0, EscalaUI.Alto - 60f, EscalaUI.Ancho, 40f),
+            "Durante el juego pulsa F1 para ver todos los controles",
             estiloPequeno);
     }
 
     void DibujarPanelObjetivo()
     {
-        string texto;
+        if (CamaraMuertes.Activa || SistemaRelevoJugador.SecuenciaActiva) return;
         int piso = CoordenadasFICCT.PisoDeAltura(jugador.position.y);
+        string titulo, cuerpo, pie = $"Piso {piso}";
+        Color acento = EstiloHUD.Acento;
         switch (fase)
         {
             case Fase.Llegada:
                 int minutos = 50 + Mathf.FloorToInt((Time.time - tiempoInicioLlegada) / 30f);
-                texto = $"<b>OBJETIVO</b>\nLlega al <b>Aula Norte 2</b> del <b>4.º piso</b>.\nExamen de Sistemas Operativos a las 19:00.\n\n" +
-                        $"Hora: 18:{Mathf.Min(minutos, 59):00}   ·   Estás en el piso {piso}";
+                titulo = "OBJETIVO";
+                cuerpo = "Llega al <b>Aula Norte 2</b> del <b>4.º piso</b>.\nExamen de Sistemas Operativos a las 19:00.";
+                pie = $"18:{Mathf.Min(minutos, 59):00}   ·   Piso {piso} de 4";
+                acento = EstiloHUD.Resistencia;
                 break;
             case Fase.EnAula:
+            case Fase.Incendio:
             case Fase.Catastrofe:
-                texto = "<b>…</b>";
-                break;
+                return;
             default:
                 float restante = 0f;
                 if (GestorSimulacro.Instancia != null && GestorSimulacro.Instancia.TiempoLimiteSegundos > 0f)
                 {
                     restante = Mathf.Max(0f, GestorSimulacro.Instancia.TiempoLimiteSegundos - GestorSimulacro.Instancia.TiempoEvacuacion);
                 }
+                titulo = "SAL DEL EDIFICIO";
+                cuerpo = "Llega al <b>Punto de Encuentro</b> en el patio.\nAyuda a quien puedas por el camino.";
                 string reloj = $"{Mathf.FloorToInt(restante / 60f)}:{Mathf.FloorToInt(restante % 60f):00}";
-                string color = restante < 60f ? "#ff5555" : "#ffcc66";
-                texto = $"<b>OBJETIVO</b>\n¡Sal del edificio y llega al <b>Punto de Encuentro</b> en el patio!\n" +
-                        $"Rescata a los heridos [E] · Apaga fuegos pequeños con extintor\n\n" +
-                        $"<color={color}><b>Colapso estructural en {reloj}</b></color>   ·   Piso {piso}";
+                bool urgente = restante < 60f;
+                pie = $"<color={(urgente ? "#ff6a5a" : "#ffcc66")}><b>Colapso en {reloj}</b></color>   ·   Piso {piso}";
+                if (urgente) acento = Color.Lerp(new Color(1f, 0.35f, 0.3f), Color.white, Mathf.PingPong(Time.time * 2f, 0.4f));
                 break;
         }
 
-        GUI.Box(new Rect(16f, 16f, 470f, 130f), texto, estiloPanel);
+        Rect r = new Rect(14f, 14f, 380f, 118f);
+        EstiloHUD.Panel(r, EstiloHUD.Fondo);
+        EstiloHUD.Panel(new Rect(r.x, r.y, 6f, r.height), acento);
+        EstiloHUD.Etiqueta(new Rect(r.x + 18f, r.y + 8f, 340f, 22f), titulo, EstiloHUD.Estilo(13, FontStyle.Bold), acento);
+        GUIStyle s = EstiloHUD.Estilo(15);
+        s.wordWrap = true;
+        EstiloHUD.Etiqueta(new Rect(r.x + 18f, r.y + 32f, 350f, 48f), cuerpo, s, EstiloHUD.Texto);
+        s.wordWrap = false;
+        EstiloHUD.Etiqueta(new Rect(r.x + 18f, r.y + 86f, 350f, 22f), pie, EstiloHUD.Estilo(14), EstiloHUD.TextoTenue);
     }
 
     void DibujarMarcador()
@@ -1042,20 +1274,21 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         Camera cam = Camera.main;
         Vector3 pantalla = cam.WorldToScreenPoint(siguienteEsquina);
         bool detras = pantalla.z < 0f;
-        float x = pantalla.x, y = Screen.height - pantalla.y;
+        Vector2 enGui = EscalaUI.DesdePantalla(pantalla);
+        float x = enGui.x, y = enGui.y;
         if (detras)
         {
-            x = Screen.width - x;
-            y = Screen.height - 40f;
+            x = EscalaUI.Ancho - x;
+            y = EscalaUI.Alto - 40f;
         }
 
         float margen = 40f;
-        bool fueraDePantalla = detras || x < margen || x > Screen.width - margen || y < margen || y > Screen.height - margen;
-        x = Mathf.Clamp(x, margen, Screen.width - margen);
-        y = Mathf.Clamp(y, margen, Screen.height - margen);
+        bool fueraDePantalla = detras || x < margen || x > EscalaUI.Ancho - margen || y < margen || y > EscalaUI.Alto - margen;
+        x = Mathf.Clamp(x, margen, EscalaUI.Ancho - margen);
+        y = Mathf.Clamp(y, margen, EscalaUI.Alto - margen);
 
         float distancia = Vector3.Distance(jugador.position, objetivo);
-        string icono = fueraDePantalla ? (x < Screen.width * 0.5f ? "◄" : "►") : "◆";
+        string icono = fueraDePantalla ? (x < EscalaUI.Ancho * 0.5f ? "◄" : "►") : "◆";
         GUI.Label(new Rect(x - 60f, y - 24f, 120f, 26f), icono, estiloMarcador);
         GUI.Label(new Rect(x - 60f, y, 120f, 22f), $"{Mathf.RoundToInt(distancia)} m", estiloMarcador);
     }

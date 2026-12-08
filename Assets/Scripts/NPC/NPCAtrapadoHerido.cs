@@ -34,9 +34,11 @@ public class NPCAtrapadoHerido : NPCBase, IInteractuable
         motor.AgregarModificador(modificadorHeridaInicial);
         motor.Detener();
 
-        if (iniciarInclinadoEnSuelo && cuerpo != null)
+        if (iniciarInclinadoEnSuelo)
         {
-            cuerpo.localRotation = Quaternion.Euler(25f, 0f, 12f);
+            PersonaAnimada persona = PersonaAnimada.De(this);
+            if (persona != null) persona.Tendido = true;           // tirado en el suelo
+            else if (cuerpo != null) cuerpo.localRotation = Quaternion.Euler(25f, 0f, 12f);
         }
     }
 
@@ -101,6 +103,8 @@ public class NPCAtrapadoHerido : NPCBase, IInteractuable
         {
             cuerpo.localRotation = Quaternion.identity;
         }
+        PersonaAnimada p3d = PersonaAnimada.De(this);
+        if (p3d != null) p3d.Tendido = false;                      // se incorpora con ayuda
         transform.rotation = rotacionInicial;
 
         FueGuiadoPorJugador = true;

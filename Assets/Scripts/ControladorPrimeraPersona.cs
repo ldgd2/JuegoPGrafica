@@ -68,6 +68,16 @@ public class ControladorPrimeraPersona : MotorMovimiento
     float duracionSacudida;
 
     public Transform Camara => camara;
+
+    float alturaCamaraReferencia = float.NaN;
+
+    /// <summary>Pone los ojos a la altura del cuerpo que se controla (referencia: 1.70 m).</summary>
+    public void AjustarEstatura(float estatura)
+    {
+        if (camara == null) return;
+        if (float.IsNaN(alturaCamaraReferencia)) alturaCamaraReferencia = alturaOriginalCamara;
+        alturaOriginalCamara = alturaCamaraReferencia + Mathf.Clamp(estatura - 1.70f, -0.3f, 0.3f);
+    }
     public override float VelocidadRealActual => controlador != null
         ? new Vector3(controlador.velocity.x, 0f, controlador.velocity.z).magnitude
         : 0f;

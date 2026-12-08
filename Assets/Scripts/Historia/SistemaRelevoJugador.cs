@@ -27,6 +27,10 @@ public class SistemaRelevoJugador : MonoBehaviour
     Camera camara;
 
     bool enSecuencia;
+    static SistemaRelevoJugador instancia;
+
+    /// <summary>True durante la muerte en cámara lenta y el vuelo hacia otra persona.</summary>
+    public static bool SecuenciaActiva => instancia != null && instancia.enSecuencia;
     bool nombreInicialMostrado;
     float alphaTarjeta;
     string lineaNombre, lineaFechas, lineaCausa;
@@ -43,6 +47,7 @@ public class SistemaRelevoJugador : MonoBehaviour
 
     void Awake()
     {
+        instancia = this;
         controlador = GetComponent<ControladorPrimeraPersona>();
         salud = GetComponent<SaludJugador>();
         identidad = GetComponent<IdentidadPersona>();
@@ -52,6 +57,12 @@ public class SistemaRelevoJugador : MonoBehaviour
         }
         inventario = GetComponent<InventarioPersona>();
         if (inventario == null) inventario = gameObject.AddComponent<InventarioPersona>();
+    }
+
+    void Start()
+    {
+        // Los ojos del jugador a la altura de su personaje.
+        if (controlador != null && identidad != null) controlador.AjustarEstatura(identidad.Estatura);
     }
 
     void Update()
@@ -67,7 +78,7 @@ public class SistemaRelevoJugador : MonoBehaviour
     public void MostrarNombre()
     {
         nombreHUD = identidad.Nombre.ToUpperInvariant();
-        detalleHUD = $"{identidad.Rol}  ·  {identidad.Edad} años" + System.Environment.NewLine + identidad.TextoHabilidades();
+        detalleHUD = $"{identidad.Rol}  ·  {identidad.Edad} años  ·  {identidad.Estatura:0.00} m" + System.Environment.NewLine + identidad.TextoHabilidades();
         horaNombre = Time.unscaledTime;
     }
 
@@ -94,6 +105,7 @@ public class SistemaRelevoJugador : MonoBehaviour
         Vector3 posMuerte = transform.position;
         float yaw = transform.eulerAngles.y;
         GameObject cadaver = CrearCadaver(posMuerte, yaw);
+        if (baja != null) { baja.Cuerpo = cadaver; baja.Posicion = cadaver.transform.position; }
         inventario.SincronizarDesdeHerramientas();
         CuerpoSaqueable.Crear(cadaver, identidad.Nombre, inventario);
         inventario.VaciarJugador();
@@ -143,6 +155,7 @@ public class SistemaRelevoJugador : MonoBehaviour
         // 3) Tomas el control (con su identidad y sus cosas)
         IdentidadPersona idNueva = siguiente.GetComponent<IdentidadPersona>();
         if (idNueva != null) identidad.CopiarDe(idNueva);
+        if (controlador != null) controlador.AjustarEstatura(identidad.Estatura);
         InventarioPersona invNuevo = siguiente.GetComponent<InventarioPersona>();
         if (invNuevo != null) inventario.CopiarDe(invNuevo);
         Poseer(siguiente);
@@ -297,18 +310,31 @@ public class SistemaRelevoJugador : MonoBehaviour
 
         GameObject go = new GameObject($"Cuerpo_{identidad.Nombre}");
         go.transform.SetPositionAndRotation(new Vector3(pos.x, pies + 0.02f, pos.z), Quaternion.Euler(0f, yaw, 0f));
-        FiguraPersona.Construir(go.transform, identidad);
+        Transform figura = FiguraPersona.Construir(go.transform, identidad);
+        PersonaAnimada persona = figura != null ? figura.GetComponent<PersonaAnimada>() : null;
 
         CapsuleCollider col = go.AddComponent<CapsuleCollider>();
-        col.height = 1.75f;
-        col.radius = 0.22f;
-        col.center = new Vector3(0f, 0.875f, 0f);
         Rigidbody rb = go.AddComponent<Rigidbody>();
         rb.mass = 70f;
         rb.angularDamping = 0.8f;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
-        Vector3 dir = Quaternion.Euler(0f, yaw + Random.Range(-70f, 70f), 0f) * Vector3.forward;
-        rb.AddForceAtPosition(dir * 55f, go.transform.position + Vector3.up * 1.5f, ForceMode.Impulse);
+        if (persona != null)
+        {
+            // Se desploma con la animación de muerte (en cámara lenta durante la secuencia).
+            persona.Morir();
+            col.height = 0.6f;
+            col.radius = 0.3f;
+            col.center = new Vector3(0f, 0.3f, 0f);
+            rb.constraints = RigidbodyConstraints.FreezeRotation;
+        }
+        else
+        {
+            col.height = 1.75f;
+            col.radius = 0.22f;
+            col.center = new Vector3(0f, 0.875f, 0f);
+            Vector3 dir = Quaternion.Euler(0f, yaw + Random.Range(-70f, 70f), 0f) * Vector3.forward;
+            rb.AddForceAtPosition(dir * 55f, go.transform.position + Vector3.up * 1.5f, ForceMode.Impulse);
+        }
 
         if (cc != null) Physics.IgnoreCollision(cc, col, true);
         StartCoroutine(ReactivarColision(cc, col));
@@ -423,6 +449,7 @@ public class SistemaRelevoJugador : MonoBehaviour
 
     void OnGUI()
     {
+        EscalaUI.Restablecer();
         GUI.depth = -1000;
         float h = Screen.height, w = Screen.width;
         PrepararEstilos();
@@ -430,9 +457,9 @@ public class SistemaRelevoJugador : MonoBehaviour
         // Tarjeta de muerte (cámara lenta)
         if (enSecuencia && alphaTarjeta > 0f)
         {
-            estNombre.fontSize = Mathf.RoundToInt(h * 0.058f);
-            estFechas.fontSize = Mathf.RoundToInt(h * 0.03f);
-            estCausa.fontSize = Mathf.RoundToInt(h * 0.022f);
+            estNombre.fontSize = Mathf.RoundToInt(h * 0.072f);
+            estFechas.fontSize = Mathf.RoundToInt(h * 0.038f);
+            estCausa.fontSize = Mathf.RoundToInt(h * 0.03f);
 
             float franja = h * 0.11f * alphaTarjeta;
             GUI.color = Color.black;
@@ -445,7 +472,7 @@ public class SistemaRelevoJugador : MonoBehaviour
             float x = w * 0.07f, y = h * 0.62f;
             GUI.color = new Color(1, 1, 1, alphaTarjeta);
             GUI.DrawTexture(new Rect(x - w * 0.015f, y + h * 0.01f, 3f, h * 0.19f), Texture2D.whiteTexture);
-            GUI.Label(new Rect(x, y, w * 0.9f, h * 0.08f), lineaNombre, estNombre);
+            GUI.Label(new Rect(x, y - h * 0.01f, w * 0.9f, h * 0.09f), lineaNombre, estNombre);
             GUI.color = new Color(0.85f, 0.82f, 0.75f, alphaTarjeta);
             GUI.Label(new Rect(x, y + h * 0.08f, w * 0.9f, h * 0.05f), lineaFechas, estFechas);
             GUI.color = new Color(0.7f, 0.7f, 0.7f, alphaTarjeta);
@@ -458,20 +485,20 @@ public class SistemaRelevoJugador : MonoBehaviour
         {
             float a = Mathf.Clamp01(edad / 0.6f) * Mathf.Clamp01((segundosNombreVisible - edad) / 1.2f);
             float desliz = (1f - Mathf.Clamp01(edad / 0.6f)) * w * 0.04f;
-            estNombreDer.fontSize = Mathf.RoundToInt(h * 0.042f);
-            estDetalleDer.fontSize = Mathf.RoundToInt(h * 0.021f);
+            estNombreDer.fontSize = Mathf.RoundToInt(h * 0.052f);
+            estDetalleDer.fontSize = Mathf.RoundToInt(h * 0.028f);
 
-            Rect zona = new Rect(w * 0.48f, h * 0.2f, w * 0.52f, h * 0.14f);
+            Rect zona = new Rect(w * 0.42f, h * 0.2f, w * 0.58f, h * 0.17f);
             GUI.color = new Color(1, 1, 1, a * 0.9f);
             GUI.DrawTexture(zona, texDer);
 
             float margen = w * 0.035f;
             GUI.color = new Color(1, 1, 1, a);
-            GUI.Label(new Rect(zona.x - margen + desliz, zona.y + h * 0.012f, zona.width, h * 0.06f), nombreHUD, estNombreDer);
+            GUI.Label(new Rect(zona.x - margen + desliz, zona.y + h * 0.008f, zona.width, h * 0.07f), nombreHUD, estNombreDer);
             GUI.color = new Color(0.82f, 0.8f, 0.74f, a);
-            GUI.Label(new Rect(zona.x - margen + desliz, zona.y + h * 0.064f, zona.width, h * 0.06f), detalleHUD, estDetalleDer);
+            GUI.Label(new Rect(zona.x - margen + desliz, zona.y + h * 0.075f, zona.width, h * 0.085f), detalleHUD, estDetalleDer);
             GUI.color = new Color(0.85f, 0.15f, 0.12f, a);
-            GUI.DrawTexture(new Rect(w - margen * 0.6f, zona.y + h * 0.015f, 4f, h * 0.085f), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(w - margen * 0.6f, zona.y + h * 0.015f, 4f, h * 0.13f), Texture2D.whiteTexture);
         }
         GUI.color = Color.white;
     }

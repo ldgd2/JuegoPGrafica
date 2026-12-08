@@ -76,6 +76,71 @@ public static class SonidosSintetizados
         return Crear("Crujido", datos);
     }
 
+    static AudioClip pitido, chispazo, zumbido, crepitar;
+
+    /// <summary>Pitido agudo de un detector de humo.</summary>
+    public static AudioClip Pitido()
+    {
+        if (pitido != null) return pitido;
+        int n = Mathf.RoundToInt(0.18f * Frecuencia);
+        float[] d = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)i / Frecuencia;
+            d[i] = Mathf.Sin(2f * Mathf.PI * 3200f * t) * 0.35f * Mathf.Clamp01(t / 0.005f) * Mathf.Clamp01((0.18f - t) / 0.01f);
+        }
+        return pitido = Crear("Pitido", d);
+    }
+
+    /// <summary>Chispazo de un cortocircuito (arco eléctrico).</summary>
+    public static AudioClip Chispazo()
+    {
+        if (chispazo != null) return chispazo;
+        int n = Mathf.RoundToInt(0.9f * Frecuencia);
+        float[] d = new float[n];
+        float f = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)i / Frecuencia;
+            float ruido = Random.Range(-1f, 1f);
+            f += (ruido - f) * 0.6f;
+            float zumb = Mathf.Sign(Mathf.Sin(2f * Mathf.PI * 120f * t)) * 0.3f;
+            float rafaga = (Mathf.PerlinNoise(t * 60f, 0f) > 0.45f ? 1f : 0.15f);
+            d[i] = Mathf.Clamp((f * 0.9f + zumb) * rafaga * Mathf.Exp(-t * 2.2f), -1f, 1f);
+        }
+        return chispazo = Crear("Chispazo", d);
+    }
+
+    /// <summary>Zumbido eléctrico de un tablero recalentado (bucle).</summary>
+    public static AudioClip Zumbido()
+    {
+        if (zumbido != null) return zumbido;
+        int n = Frecuencia; // 1 s exacto: bucle sin cortes
+        float[] d = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)i / Frecuencia;
+            d[i] = (Mathf.Sin(2f * Mathf.PI * 100f * t) * 0.25f + Mathf.Sin(2f * Mathf.PI * 200f * t) * 0.12f + Random.Range(-0.03f, 0.03f));
+        }
+        return zumbido = Crear("Zumbido", d);
+    }
+
+    /// <summary>Crepitar de un fuego (bucle).</summary>
+    public static AudioClip Crepitar()
+    {
+        if (crepitar != null) return crepitar;
+        int n = Frecuencia * 2;
+        float[] d = new float[n];
+        float f = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float pulso = Random.value < 0.0015f ? Random.Range(-1f, 1f) : 0f;
+            f += (Random.Range(-1f, 1f) * 0.05f + pulso * 6f - f) * 0.3f;
+            d[i] = Mathf.Clamp(f, -1f, 1f) * 0.6f;
+        }
+        return crepitar = Crear("Crepitar", d);
+    }
+
     static AudioClip Crear(string nombre, float[] datos)
     {
         AudioClip clip = AudioClip.Create(nombre, datos.Length, 1, Frecuencia, false);

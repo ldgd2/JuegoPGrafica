@@ -28,6 +28,13 @@ public class SaludNPC : SaludBase
     protected override void AlProcesarDano(InfoDano info, float danoAplicado)
     {
         ActualizarPenalizacionHerida();
+
+        // Reacción visible a golpes fuertes (escombros, caídas, explosiones).
+        if (danoAplicado >= 6f && EstaVivo &&
+            (info.Tipo == TipoDano.Contundente || info.Tipo == TipoDano.Derrumbe || info.Tipo == TipoDano.Caida))
+        {
+            PersonaAnimada.De(this)?.RecibirGolpe();
+        }
     }
 
     public override void Curar(float cantidad)
@@ -94,15 +101,36 @@ public class SaludNPC : SaludBase
         rb.useGravity = true;
         rb.mass = 70f;
         rb.angularDamping = 1.5f;
-        rb.AddForceAtPosition(transform.forward * Random.Range(-60f, 60f) + transform.right * Random.Range(-60f, 60f),
-            transform.position + Vector3.up * 1.6f, ForceMode.Impulse);
-        if (!inclinarCuerpoAlCaer)
+
+        PersonaAnimada persona = PersonaAnimada.De(this);
+        if (persona != null)
         {
+            // Modelo animado: se desploma con su animación; el cuerpo físico sigue de pie (sin volcarse)
+            // para que caiga con el piso si este cede, pero el colisionador queda bajo, a ras del suelo.
+            persona.Morir();
+            persona.Apagar(0.45f);
             rb.constraints = RigidbodyConstraints.FreezeRotation;
+            transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+            CapsuleCollider cap = GetComponentInChildren<CapsuleCollider>();
+            if (cap != null && cap.direction == 1)
+            {
+                float base_ = cap.center.y - cap.height * 0.5f;   // se conserva la base (pies)
+                cap.height = Mathf.Max(cap.radius * 2f, cap.height * 0.33f);
+                cap.center = new Vector3(cap.center.x, base_ + cap.height * 0.5f, cap.center.z);
+            }
+        }
+        else
+        {
+            rb.AddForceAtPosition(transform.forward * Random.Range(-60f, 60f) + transform.right * Random.Range(-60f, 60f),
+                transform.position + Vector3.up * 1.6f, ForceMode.Impulse);
+            if (!inclinarCuerpoAlCaer)
+            {
+                rb.constraints = RigidbodyConstraints.FreezeRotation;
+            }
         }
 
         // Se apaga el color (piel/ropa grisácea).
-        foreach (Renderer r in GetComponentsInChildren<Renderer>())
+        foreach (Renderer r in persona != null ? new Renderer[0] : GetComponentsInChildren<Renderer>())
         {
             MaterialPropertyBlock mpb = new MaterialPropertyBlock();
             r.GetPropertyBlock(mpb);
