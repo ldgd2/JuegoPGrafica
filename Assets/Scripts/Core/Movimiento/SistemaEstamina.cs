@@ -29,6 +29,18 @@ public class SistemaEstamina : MonoBehaviour
         EstaminaActual = estaminaMaxima;
     }
 
+    /// <summary>Resistencia de la persona: más estamina, gasta menos y se recupera más rápido (o lo contrario).</summary>
+    public void AplicarResistencia(float factor)
+    {
+        factor = Mathf.Clamp(factor, 0.4f, 1.8f);
+        estaminaMaxima = 100f * Mathf.Lerp(1f, factor, 0.6f);
+        consumoPorSegundo = 22f / factor;
+        regeneracionPorSegundo = 16f * factor;
+        EstaAgotado = false;
+        EstablecerEstamina(estaminaMaxima);
+        AlCambiarEstamina?.Invoke(EstaminaActual, estaminaMaxima);
+    }
+
     public bool TieneEstaminaParaCorrer()
     {
         return !EstaAgotado && EstaminaActual > 0.1f;

@@ -140,7 +140,11 @@ public static class MemorialBajas
         Transform figura = persona != null ? persona.transform
             : FiguraPersona.Construir(estudio, b.ColorRopa, b.ColorPiel, b.ColorPelo, b.EsMujer, b.Rol.StartsWith("Docente"));
         figura.position = basePos;
-        figura.rotation = Quaternion.Euler(0f, 180f + Random.Range(-15f, 15f), 0f);
+        // La cámara del retrato está delante (hacia -Z). El modelo 3D ya trae su giro de 180° al construirse
+        // (mira hacia +Z de su padre): girarlo otra vez lo dejaba DE ESPALDAS en la foto de la tarjeta.
+        // La figura de piezas simples sí necesita el giro.
+        float frente = persona != null ? 0f : 180f;
+        figura.rotation = Quaternion.Euler(0f, frente + Random.Range(-15f, 15f), 0f);
         figura.gameObject.AddComponent<GiroLento>();
 
         // Fondo y luces

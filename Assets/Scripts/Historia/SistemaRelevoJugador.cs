@@ -36,7 +36,8 @@ public class SistemaRelevoJugador : MonoBehaviour
     string lineaNombre, lineaFechas, lineaCausa;
 
     float horaNombre = -100f;
-    string nombreHUD, detalleHUD;
+    string nombreHUD, detalleHUD, vidaHUD, lineaDeja;
+    GUIStyle estVidaDer;
 
     Volume volumen;
     GUIStyle estNombre, estFechas, estCausa, estNombreDer, estDetalleDer;
@@ -63,6 +64,14 @@ public class SistemaRelevoJugador : MonoBehaviour
     {
         // Los ojos del jugador a la altura de su personaje.
         if (controlador != null && identidad != null) controlador.AjustarEstatura(identidad.Estatura);
+        AplicarResistencia();
+    }
+
+    /// <summary>Cada persona aguanta distinto corriendo: el jugador hereda la resistencia de quien controla.</summary>
+    void AplicarResistencia()
+    {
+        SistemaEstamina e = GetComponent<SistemaEstamina>();
+        if (e != null && identidad != null) e.AplicarResistencia(identidad.Resistencia);
     }
 
     void Update()
@@ -78,11 +87,14 @@ public class SistemaRelevoJugador : MonoBehaviour
     public void MostrarNombre()
     {
         nombreHUD = identidad.Nombre.ToUpperInvariant();
-        detalleHUD = $"{identidad.Rol}  ·  {identidad.Edad} años  ·  {identidad.Estatura:0.00} m" + System.Environment.NewLine + identidad.TextoHabilidades();
+        detalleHUD = $"{identidad.Rol}  ·  {identidad.Edad} años  ·  {identidad.Estatura:0.00} m" + System.Environment.NewLine + identidad.TextoHabilidades() + "  ·  " + identidad.TextoResistencia;
+        vidaHUD = string.IsNullOrEmpty(identidad.Vida) ? null : identidad.Vida;
         horaNombre = Time.unscaledTime;
     }
 
     /// <summary>Llamado por <see cref="SaludJugador"/> en lugar de terminar el simulacro.</summary>
+    TipoDano causaMuerte = TipoDano.Generico;
+
     public void AlMorirJugador(TipoDano causa)
     {
         if (enSecuencia) return;
@@ -96,10 +108,13 @@ public class SistemaRelevoJugador : MonoBehaviour
         enSecuencia = true;
         horaNombre = -100f;
         Baja baja = RegistroBajas.Registrar(identidad, causa, true);
+        if (salud != null) RegistroBajas.Completar(baja, salud.UltimoDano);
+        causaMuerte = causa;
 
         lineaNombre = identidad.Nombre.ToUpperInvariant();
         lineaFechas = $"{IdentidadPersona.Fecha(baja.Nacimiento)}   —   {IdentidadPersona.Fecha(baja.Fallecimiento)}";
         lineaCausa = $"{identidad.Rol}  ·  {baja.Causa}";
+        lineaDeja = identidad.Deja;
 
         // Tu cuerpo queda en el piso con todo lo que llevabas.
         Vector3 posMuerte = transform.position;
@@ -116,8 +131,16 @@ public class SistemaRelevoJugador : MonoBehaviour
         Quaternion rotLocalCam = camara != null ? camara.transform.localRotation : Quaternion.identity;
         if (camara != null) camara.transform.SetParent(null, true);
 
-        // 1) Cámara lenta orbitando el cuerpo
+        // 0) Como muere una persona de verdad: negro de golpe y silencio.
+        negroMuerte = 1f;
+        float volumenAntes = AudioListener.volume;
+        AudioListener.volume = 0f;
+        float espera = 0f;
+        while (espera < 2.2f && !SimulacroTerminado()) { espera += Time.unscaledDeltaTime; yield return null; }
+
+        // 1) Cámara lenta orbitando el cuerpo (vuelve la imagen, en blanco y negro)
         ActivarBlancoYNegro();
+        StartCoroutine(SalirDelNegro(volumenAntes));
         yield return OrbitarCadaver(cadaver, yaw);
 
         // 2) Busca a quién controlar y vuela hasta esa persona
@@ -159,10 +182,27 @@ public class SistemaRelevoJugador : MonoBehaviour
         InventarioPersona invNuevo = siguiente.GetComponent<InventarioPersona>();
         if (invNuevo != null) inventario.CopiarDe(invNuevo);
         Poseer(siguiente);
+        AplicarResistencia();
         inventario.AplicarAHerramientas();
 
         enSecuencia = false;
         MostrarNombre();
+    }
+
+    float negroMuerte;
+
+    IEnumerator SalirDelNegro(float volumenAntes)
+    {
+        float t = 0f;
+        while (t < 1.6f)
+        {
+            t += Time.unscaledDeltaTime;
+            negroMuerte = 1f - Mathf.Clamp01(t / 1.6f);
+            AudioListener.volume = Mathf.Lerp(0f, volumenAntes, Mathf.Clamp01(t / 1.6f));
+            yield return null;
+        }
+        negroMuerte = 0f;
+        AudioListener.volume = volumenAntes;
     }
 
     IEnumerator OrbitarCadaver(GameObject cadaver, float yaw)
@@ -321,7 +361,7 @@ public class SistemaRelevoJugador : MonoBehaviour
         if (persona != null)
         {
             // Se desploma con la animación de muerte (en cámara lenta durante la secuencia).
-            persona.Morir();
+            persona.Morir(causaMuerte);
             col.height = 0.6f;
             col.radius = 0.3f;
             col.center = new Vector3(0f, 0.3f, 0f);
@@ -454,6 +494,14 @@ public class SistemaRelevoJugador : MonoBehaviour
         float h = Screen.height, w = Screen.width;
         PrepararEstilos();
 
+        // Negro de golpe al morir
+        if (negroMuerte > 0.001f)
+        {
+            GUI.color = new Color(0f, 0f, 0f, negroMuerte);
+            GUI.DrawTexture(new Rect(0, 0, w, h), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+        }
+
         // Tarjeta de muerte (cámara lenta)
         if (enSecuencia && alphaTarjeta > 0f)
         {
@@ -477,6 +525,12 @@ public class SistemaRelevoJugador : MonoBehaviour
             GUI.Label(new Rect(x, y + h * 0.08f, w * 0.9f, h * 0.05f), lineaFechas, estFechas);
             GUI.color = new Color(0.7f, 0.7f, 0.7f, alphaTarjeta);
             GUI.Label(new Rect(x, y + h * 0.13f, w * 0.9f, h * 0.05f), lineaCausa, estCausa);
+            if (!string.IsNullOrEmpty(lineaDeja))
+            {
+                GUI.color = new Color(0.95f, 0.82f, 0.7f, alphaTarjeta);
+                estCausa.fontSize = Mathf.RoundToInt(h * 0.026f);
+                GUI.Label(new Rect(x, y + h * 0.18f, w * 0.85f, h * 0.06f), lineaDeja, estCausa);
+            }
         }
 
         // Nombre de la persona que controlas (a la derecha, ~10 s)
@@ -499,6 +553,14 @@ public class SistemaRelevoJugador : MonoBehaviour
             GUI.Label(new Rect(zona.x - margen + desliz, zona.y + h * 0.075f, zona.width, h * 0.085f), detalleHUD, estDetalleDer);
             GUI.color = new Color(0.85f, 0.15f, 0.12f, a);
             GUI.DrawTexture(new Rect(w - margen * 0.6f, zona.y + h * 0.015f, 4f, h * 0.13f), Texture2D.whiteTexture);
+            if (vidaHUD != null)
+            {
+                // Quién es esta persona (su historia)
+                if (estVidaDer == null) estVidaDer = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperRight, fontStyle = FontStyle.Italic, wordWrap = true };
+                estVidaDer.fontSize = Mathf.RoundToInt(h * 0.022f);
+                GUI.color = new Color(0.9f, 0.86f, 0.78f, a * 0.95f);
+                GUI.Label(new Rect(w * 0.5f - margen + desliz, zona.yMax + h * 0.01f, w * 0.5f, h * 0.12f), vidaHUD, estVidaDer);
+            }
         }
         GUI.color = Color.white;
     }

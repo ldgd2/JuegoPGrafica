@@ -337,7 +337,8 @@ public class ControladorPrimeraPersona : MotorMovimiento
         SaludJugador s = GetComponent<SaludJugador>();
         if (s != null && s.EstaVivo)
         {
-            s.RecibirDano(new InfoDano(dano, TipoDano.Caida, null, true));
+            dano = Caidas.Dano(caida, dano, s.VidaActual);
+            if (dano > 0f) s.RecibirDano(new InfoDano(dano, TipoDano.Caida, null, true) { AlturaCaida = caida });
         }
     }
 

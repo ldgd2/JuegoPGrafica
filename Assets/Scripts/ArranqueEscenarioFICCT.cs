@@ -48,6 +48,15 @@ public static class ArranqueEscenarioFICCT
             edificio.AddComponent<ConfiguradorColisionesFICCT>(); // Su Awake ensambla todo.
         }
 
+        // 0) Hora al azar: mañana, tarde, atardecer o noche (antes de que el humo guarde la niebla y el ambiente).
+        if (CoordenadasFICCT.Listo) HoraDelDia.Aplicar();
+
+        // 1a) Ventanas nuevas en los muros exteriores (antes de partir el edificio en bloques).
+        if (CoordenadasFICCT.Listo && edificio.transform.Find("Ventanas_Extra") == null)
+        {
+            Debug.Log($"FICCT: {VentanasExtra.Abrir(edificio)} ventanas nuevas hacia afuera.");
+        }
+
         // 1b) Edificio 100% destructible: fractura muros/losas en bloques y crea la fachada exterior.
         if (CoordenadasFICCT.Listo && edificio.GetComponent<EdificioDestructible>() == null)
         {
@@ -98,6 +107,17 @@ public static class ArranqueEscenarioFICCT
             Debug.Log($"FICCT: {provisiones} provisiones repartidas.");
         }
 
+        // 3b2) Ningún borde sin pared: ventanales en el perímetro y barandas en los huecos interiores.
+        if (CoordenadasFICCT.Listo && edificio.transform.Find("Cerramiento_Bordes") == null)
+        {
+            Debug.Log($"FICCT: {CerramientoBordes.Cerrar(edificio)} bordes abiertos cerrados.");
+        }
+        // 3b3) El campus alrededor (lo que se ve por las ventanas).
+        EntornoCampus.Construir();
+
+        // 3c) Humo que se propaga por pasillos, aulas y escaleras (calcula muros y puertas una vez).
+        SistemaHumo.Instancia.Inicializar();
+
         // 4) Jugador: agarrar/lanzar objetos.
         ControladorPrimeraPersona jugador = Object.FindAnyObjectByType<ControladorPrimeraPersona>();
         if (jugador != null && jugador.GetComponent<ManipuladorObjetosFisicos>() == null)
@@ -125,6 +145,22 @@ public static class ArranqueEscenarioFICCT
             GameObject director = new GameObject("DirectorHistoriaFICCT");
             director.AddComponent<DirectorHistoriaFICCT>().Inicializar(edificio);
         }
+
+        // 5b) Poca vida: blanco y negro salvo el rojo, y aturdimiento al azar.
+        if (jugador != null && jugador.GetComponent<EfectoSaludBaja>() == null) jugador.gameObject.AddComponent<EfectoSaludBaja>();
+
+        // 5c) Linternas: de noche hay varias; de día solo en lugares oscuros.
+        if (jugador != null && jugador.GetComponent<LinternaJugador>() == null)
+        {
+            jugador.gameObject.AddComponent<LinternaJugador>();
+            Debug.Log($"FICCT: {LinternaItem.Repartir(jugador.transform)} linternas repartidas ({HoraDelDia.Momento}).");
+        }
+
+        // 6) La gente te sigue, te avisa cuando se muere y la ves morir.
+        if (jugador != null) TestigosEmergencia.Preparar(jugador.transform);
+
+        // 7) Solo se dibuja lo que se puede ver (tu piso y los vecinos); todo lo demás sigue funcionando.
+        CullingPorPisos.Preparar();
     }
 
     static GameObject BuscarEdificio()

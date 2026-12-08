@@ -186,7 +186,9 @@ public class Combustible : MonoBehaviour
                     Destroy(fuego.gameObject, 8f);
                     fuego = null;
                 }
-                // los muebles de madera quemados ceden
+                // los muebles de madera quemados ceden: se desarman en pedazos carbonizados
+                MuebleDestructible md = GetComponent<MuebleDestructible>();
+                if (md != null && Random.value < 0.7f) { md.Consumido(); return; }
                 Rigidbody rb = GetComponent<Rigidbody>();
                 if (rb != null && !rb.isKinematic)
                 {
@@ -253,7 +255,6 @@ public class SistemaFuego : MonoBehaviour
     readonly List<Vector3> detectores = new List<Vector3>();
     readonly List<int> pisoDetector = new List<int>();
     float[] humoDetector = new float[0];
-    readonly List<ZonaHumo> zonasHumo = new List<ZonaHumo>();
     bool alarmaDisparada;
     readonly Dictionary<Vector3Int, List<Combustible>> rejilla = new Dictionary<Vector3Int, List<Combustible>>();
     float proximaRejilla;
@@ -367,42 +368,33 @@ public class SistemaFuego : MonoBehaviour
         }
     }
 
+    /// <summary>Los detectores miden el humo real que llegó a su celda (bajo el techo).</summary>
     void ActualizarDetectores(List<(Vector3 pos, float radio, float potencia, int piso, Combustible propio)> fuentes, float dt)
     {
-        if (detectores.Count == 0 || fuentes.Count == 0) return;
+        if (detectores.Count == 0) return;
+        SistemaHumo humo = SistemaHumo.Instancia;
+        if (!humo.Listo) return;
         for (int i = 0; i < detectores.Count; i++)
         {
             Vector3 det = detectores[i];
-            float suma = 0f;
-            foreach (var f in fuentes)
+            float d = humo.Densidad(det);
+            humoDetector[i] = d;
+            if (d < 0.1f) continue;
+            // pitido local del detector
+            if (Time.time > proximoPitido)
             {
-                float dy = det.y - f.pos.y;
-                if (dy < -0.5f || dy > 4.5f) continue;   // el humo sube hasta el techo del mismo piso
-                Vector3 d = det - f.pos; d.y = 0f;
-                float dist = d.magnitude;
-                if (dist > 14f) continue;
-                suma += (f.potencia / 60f) * Mathf.Clamp01(1f - dist / 14f);
+                proximoPitido = Time.time + 0.6f;
+                pitido.transform.position = det;
+                pitido.PlayOneShot(SonidosSintetizados.Pitido(), 0.5f);
             }
-            humoDetector[i] = Mathf.Max(0f, humoDetector[i] + suma * dt - dt * 0.05f);
-
-            if (humoDetector[i] > 6f)
+            if (!alarmaDisparada && d > 0.2f)
             {
-                // pitido local del detector
-                if (Time.time > proximoPitido)
+                alarmaDisparada = true;
+                string lugar = CoordenadasFICCT.Listo ? $"{CoordenadasFICCT.PisoDeAltura(det.y)}.º piso" : "edificio";
+                AlDetectarHumo?.Invoke(lugar);
+                if (GestorEmergencia.Instancia != null && !GestorEmergencia.Instancia.EmergenciaIniciada)
                 {
-                    proximoPitido = Time.time + 0.6f;
-                    pitido.transform.position = det;
-                    pitido.PlayOneShot(SonidosSintetizados.Pitido(), 0.5f);
-                }
-                if (!alarmaDisparada && humoDetector[i] > 14f)
-                {
-                    alarmaDisparada = true;
-                    string lugar = CoordenadasFICCT.Listo ? $"{CoordenadasFICCT.PisoDeAltura(det.y)}.º piso" : "edificio";
-                    AlDetectarHumo?.Invoke(lugar);
-                    if (GestorEmergencia.Instancia != null && !GestorEmergencia.Instancia.EmergenciaIniciada)
-                    {
-                        GestorEmergencia.Instancia.IniciarEmergencia();
-                    }
+                    GestorEmergencia.Instancia.IniciarEmergencia();
                 }
             }
         }
@@ -410,26 +402,8 @@ public class SistemaFuego : MonoBehaviour
 
     public void NotificarIgnicion(Combustible c)
     {
+        // El humo ya no son cajas: lo propaga SistemaHumo celda por celda.
         AlEncenderse?.Invoke(c);
-        // El humo se junta bajo el techo: una zona de humo por foco (si no hay otra cerca en el mismo piso).
-        Bounds b = c.Limites;
-        foreach (ZonaHumo z in zonasHumo)
-        {
-            if (z == null) continue;
-            Vector3 d = z.transform.position - b.center;
-            if (Mathf.Abs(d.y) < 2.5f && new Vector2(d.x, d.z).magnitude < 7f) return;
-        }
-        float techo = CoordenadasFICCT.Listo ? AmbientacionFICCT.AlturaTecho(c.Piso > 0 ? c.Piso : CoordenadasFICCT.PisoDeAltura(b.min.y)) : b.min.y + 3f;
-        float piso = techo - 3.55f * (CoordenadasFICCT.Listo ? CoordenadasFICCT.Escala : 1f);
-        GameObject go = new GameObject("Humo_Incendio");
-        go.transform.position = new Vector3(b.center.x, (piso + techo) * 0.5f, b.center.z);
-        BoxCollider box = go.AddComponent<BoxCollider>();
-        box.isTrigger = true;
-        box.size = new Vector3(5f, techo - piso, 5f);
-        ZonaHumo zona = go.AddComponent<ZonaHumo>();
-        zona.Configurar(3.5f, true, false);
-        zona.ActivarZonaHumo();
-        zonasHumo.Add(zona);
     }
 
     // ─────────────────────────────── API para el guion ───────────────────────────────
@@ -482,7 +456,9 @@ public class SistemaFuego : MonoBehaviour
         GameObject prefab = Resources.Load<GameObject>("FICCT/Fuego");
         if (prefab == null) return null;
         Bounds b = c.Limites;
-        Vector3 pos = new Vector3(b.center.x, b.min.y + Mathf.Min(0.15f, b.size.y * 0.3f), b.center.z);
+        // Las llamas nacen sobre la superficie del objeto (si es alto, a media altura), no escondidas adentro.
+        float sobre = b.size.y <= 1.1f ? b.size.y * 0.85f : Mathf.Min(0.9f, b.size.y * 0.45f);
+        Vector3 pos = new Vector3(b.center.x, b.min.y + sobre, b.center.z);
         GameObject go = Instantiate(prefab, pos, Quaternion.identity, c.transform);
         go.name = "Fuego_" + c.Nombre;
         Fuego fuego = go.GetComponent<Fuego>();
@@ -496,7 +472,8 @@ public class SistemaFuego : MonoBehaviour
         if (vis != null) vis.Fuente = c;
 
         BoxCollider box = go.GetComponent<BoxCollider>();
-        NavMeshObstacle obs = go.AddComponent<NavMeshObstacle>();
+        NavMeshObstacle obs = go.GetComponent<NavMeshObstacle>();
+        if (obs == null) obs = go.AddComponent<NavMeshObstacle>();
         obs.shape = NavMeshObstacleShape.Box;
         obs.center = box != null ? box.center : Vector3.up * 0.75f;
         obs.size = box != null ? box.size : new Vector3(1.2f, 1.5f, 1.2f);
@@ -519,6 +496,8 @@ public class FuegoVisual : MonoBehaviour
     bool detenido;
 
     static Material matLlama, matHumo;
+    public static Material MaterialLlama { get { PrepararMateriales(null, null); return matLlama; } }
+    public static Material MaterialHumo { get { PrepararMateriales(null, null); return matHumo; } }
     static Texture2D texLlama, texHumo;
 
     void Awake()
@@ -571,13 +550,13 @@ public class FuegoVisual : MonoBehaviour
             CancelInvoke(nameof(PararHumo));
             llamas.Play(); brasas.Play(); humo.Play();
         }
-        float i = Fuente != null ? Mathf.Max(0.15f, Fuente.Intensidad) : Mathf.Max(0.35f, fuego.PorcentajeIntensidad);
+        float i = Fuente != null ? Mathf.Max(0.45f, Fuente.Intensidad) : Mathf.Max(0.5f, fuego.PorcentajeIntensidad);
         if (!fuego.PuedeApagarse) i = 1.2f;
         ParticleSystem.EmissionModule e = llamas.emission; e.rateOverTime = baseLlamas * i;
         ParticleSystem.EmissionModule b = brasas.emission; b.rateOverTime = baseBrasas * i;
         ParticleSystem.EmissionModule h = humo.emission; h.rateOverTime = baseHumo * (0.3f + i);
         ParticleSystem.MainModule m = llamas.main;
-        m.startSizeMultiplier = Mathf.Lerp(0.45f, 1.0f, Mathf.Clamp01(i));
+        m.startSizeMultiplier = Mathf.Lerp(0.7f, 1.25f, Mathf.Clamp01(i));
     }
 
     void PararHumo()
@@ -610,14 +589,14 @@ public class FuegoVisual : MonoBehaviour
         m.loop = true;
         m.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.95f);
         m.startSpeed = new ParticleSystem.MinMaxCurve(0.3f, 1.1f);
-        m.startSize = new ParticleSystem.MinMaxCurve(0.35f, 0.85f);
+        m.startSize = new ParticleSystem.MinMaxCurve(0.45f, 1.0f);
         m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
         m.maxParticles = 400;
         m.startColor = Color.white;
         ParticleSystem.ShapeModule s = ps.shape;
         s.shapeType = ParticleSystemShapeType.Box;
         s.scale = new Vector3(0.8f, 0.15f, 0.8f);
-        s.rotation = Vector3.zero;
+        s.rotation = new Vector3(-90f, 0f, 0f);   // emite hacia arriba
         ParticleSystem.VelocityOverLifetimeModule v = ps.velocityOverLifetime;
         v.enabled = true;
         v.space = ParticleSystemSimulationSpace.World;
@@ -686,9 +665,9 @@ public class FuegoVisual : MonoBehaviour
         ParticleSystem ps = Nuevo("Humo_Real", matHumo);
         ps.transform.localPosition = Vector3.up * 0.6f;
         ParticleSystem.MainModule m = ps.main;
-        m.startLifetime = new ParticleSystem.MinMaxCurve(6f, 10f);
-        m.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 1.3f);
-        m.startSize = new ParticleSystem.MinMaxCurve(0.7f, 1.4f);
+        m.startLifetime = new ParticleSystem.MinMaxCurve(3.5f, 5.5f);
+        m.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 1.2f);
+        m.startSize = new ParticleSystem.MinMaxCurve(0.5f, 1.0f);
         m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
         m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.09f, 0.085f, 0.08f, 0.85f), new Color(0.2f, 0.19f, 0.18f, 0.7f));
         m.maxParticles = 220;
@@ -699,12 +678,12 @@ public class FuegoVisual : MonoBehaviour
         s.rotation = new Vector3(-90f, 0f, 0f);
         ParticleSystem.SizeOverLifetimeModule sz = ps.sizeOverLifetime;
         sz.enabled = true;
-        sz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.5f), new Keyframe(1f, 4.5f)));
+        sz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.5f), new Keyframe(1f, 2.6f)));
         ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
         col.enabled = true;
         Gradient g = new Gradient();
         g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(0.8f, 0.8f, 0.8f), 1f) },
-                  new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.75f, 0.15f), new GradientAlphaKey(0.55f, 0.7f), new GradientAlphaKey(0f, 1f) });
+                  new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.6f, 0.15f), new GradientAlphaKey(0.35f, 0.7f), new GradientAlphaKey(0f, 1f) });
         col.color = g;
         ParticleSystem.NoiseModule n = ps.noise;
         n.enabled = true;

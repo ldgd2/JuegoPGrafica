@@ -107,7 +107,7 @@ public class SaludNPC : SaludBase
         {
             // Modelo animado: se desploma con su animación; el cuerpo físico sigue de pie (sin volcarse)
             // para que caiga con el piso si este cede, pero el colisionador queda bajo, a ras del suelo.
-            persona.Morir();
+            persona.Morir(causa, RegistroBajas.ArmaDe(UltimoDano));
             persona.Apagar(0.45f);
             rb.constraints = RigidbodyConstraints.FreezeRotation;
             transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
@@ -144,7 +144,7 @@ public class SaludNPC : SaludBase
 
         // Se registra en silencio: la lista de víctimas se revela al final.
         IdentidadPersona idMuerto = GetComponent<IdentidadPersona>();
-        RegistroBajas.Registrar(idMuerto, causa, false);
+        RegistroBajas.Completar(RegistroBajas.Registrar(idMuerto, causa, false), UltimoDano);
 
         // Su cuerpo conserva lo que llevaba: el jugador puede revisarlo con [E].
         InventarioPersona invMuerto = GetComponent<InventarioPersona>();

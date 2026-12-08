@@ -75,6 +75,19 @@ public static class AmbientacionFICCT
         ? CoordenadasFICCT.B(0, 0, PisoZ(piso) + Datos.altoTecho).y
         : CoordenadasFICCT.B(0, 0, PisoZ(piso) + 3.55f).y;
 
+    /// <summary>Tipos de objeto que se pueden romper (las lámparas y placas siguen en la malla fija).</summary>
+    static bool Rompible(string tipo)
+    {
+        switch (tipo)
+        {
+            case "casilleros": case "mesa": case "banca": case "estante": case "silla": case "basurero": case "caja":
+            case "planta": case "dispensador": case "maquina": case "mostrador": case "pantalla": case "proyector":
+            case "tablero": case "rack": case "aire": case "reloj": case "letrero":
+                return true;
+        }
+        return false;
+    }
+
     public static float PisoZ(int piso)
     {
         switch (piso)
@@ -180,7 +193,11 @@ public static class AmbientacionFICCT
             Vector3 pivote = P(g.p);
             Quaternion rotGrupo = CoordenadasFICCT.Rotacion(g.r);
             Quaternion inv = Quaternion.Inverse(rotGrupo);
-            bool propio = g.fisico || !string.IsNullOrEmpty(g.comb);
+            // Todo lo que se puede romper es un objeto propio (no se fusiona con la malla fija del piso).
+            bool rompible = g.colision && Rompible(g.tipo);
+            bool propio = g.fisico || !string.IsNullOrEmpty(g.comb) || rompible;
+            // Los casilleros son pesados pero se vuelcan (explosiones, empujones).
+            if (g.tipo == "casilleros" && !g.fisico) { g.fisico = true; g.masa = 85f; }
 
             if (!propio)
             {
@@ -208,7 +225,20 @@ public static class AmbientacionFICCT
             }
             Mesh malla = Combinar(porMat, out Material[] mats, go.name);
             go.AddComponent<MeshFilter>().sharedMesh = malla;
-            go.AddComponent<MeshRenderer>().sharedMaterials = mats;
+            MeshRenderer mrPropio = go.AddComponent<MeshRenderer>();
+            mrPropio.sharedMaterials = mats;
+            // Plantas: modelo real (maceta con hojas) en lugar de las cajas
+            if (g.tipo == "planta" && ModelosReales.Existe("Maceta"))
+            {
+                float altoPlanta = Mathf.Clamp(malla.bounds.size.y, 0.6f, 1.4f);
+                GameObject m = ModelosReales.Crear("Maceta", pivote, rotGrupo * Quaternion.Euler(0f, Random.Range(0f, 360f), 0f), altoPlanta, go.transform);
+                if (m != null)
+                {
+                    Bounds bm = ModelosReales.Limites(m);
+                    m.transform.position += new Vector3(go.transform.TransformPoint(malla.bounds.center).x - bm.center.x, mrPropio.bounds.min.y - bm.min.y, go.transform.TransformPoint(malla.bounds.center).z - bm.center.z);
+                    mrPropio.enabled = false;
+                }
+            }
 
             if (g.colision)
             {
@@ -236,6 +266,11 @@ public static class AmbientacionFICCT
                         obs.carveOnlyStationary = true;
                     }
                 }
+            }
+
+            if (g.colision && go.GetComponent<Collider>() != null && (rompible || g.fisico))
+            {
+                MuebleDestructible.Agregar(go, g.nombre);
             }
 
             if (!string.IsNullOrEmpty(g.comb))
@@ -398,8 +433,8 @@ public static class AmbientacionFICCT
             go.transform.position = P(l.p);
             Light luz = go.AddComponent<Light>();
             luz.type = LightType.Point;
-            luz.range = l.rango * CoordenadasFICCT.Escala;
-            luz.intensity = l.intensidad;
+            luz.range = l.rango * CoordenadasFICCT.Escala * HoraDelDia.FactorRangoInteriores;
+            luz.intensity = l.intensidad * HoraDelDia.FactorLucesInteriores;
             luz.color = new Color(l.c[0], l.c[1], l.c[2]);
             luz.shadows = LightShadows.None;
             int piso = CoordenadasFICCT.PisoDeZ(l.p[2]);

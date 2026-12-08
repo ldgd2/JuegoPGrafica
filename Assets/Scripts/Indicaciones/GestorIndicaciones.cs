@@ -183,9 +183,12 @@ public class GestorIndicaciones : MonoBehaviour
     /// <summary>
     /// Muestra una indicación destacada respetando prioridades polimórficas.
     /// </summary>
+    /// <summary>Si está activo, no se muestran carteles de avisos (el juego se entiende sin ellos).</summary>
+    public static bool Silencio;
+
     public void MostrarIndicacion(string mensaje, TipoIndicacion tipo = TipoIndicacion.Informativa, float duracion = 4f)
     {
-        if (string.IsNullOrWhiteSpace(mensaje))
+        if (Silencio || string.IsNullOrWhiteSpace(mensaje))
         {
             return;
         }

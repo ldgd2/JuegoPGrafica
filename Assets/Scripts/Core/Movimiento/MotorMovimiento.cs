@@ -37,6 +37,8 @@ public abstract class MotorMovimiento : MonoBehaviour
         }
     }
 
+    public void AsignarEstamina(SistemaEstamina estamina) => sistemaEstamina = estamina;
+
     /// <summary>
     /// Registra un modificador situacional (humo, herida, carga, agachado, pánico, etc.).
     /// </summary>

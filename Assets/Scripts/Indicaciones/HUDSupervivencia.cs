@@ -161,50 +161,96 @@ public static class EstiloHUD
     {
         Panel(new Rect(centro.x - radio, centro.y - radio, radio * 2f, radio * 2f), c);
     }
+
+    // ─────────────── Fondos degradados (negro → transparente) para que el texto se lea sobre cualquier cosa ───────────────
+
+    public enum Desde { Izquierda, Derecha, Abajo, Arriba, Centro }
+    static readonly Dictionary<Desde, Texture2D> degradados = new Dictionary<Desde, Texture2D>();
+
+    static Texture2D Degradado(Desde d)
+    {
+        if (degradados.TryGetValue(d, out Texture2D t) && t != null) return t;
+        const int n = 128;
+        bool horizontal = d == Desde.Izquierda || d == Desde.Derecha || d == Desde.Centro;
+        t = new Texture2D(horizontal ? n : 1, horizontal ? 1 : n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+        for (int i = 0; i < n; i++)
+        {
+            float u = i / (n - 1f);
+            float a;
+            switch (d)
+            {
+                case Desde.Izquierda: a = 1f - u; break;
+                case Desde.Derecha: a = u; break;
+                case Desde.Abajo: a = 1f - u; break;      // en GUI la fila 0 de la textura queda abajo
+                case Desde.Arriba: a = u; break;
+                default: a = 1f - Mathf.Abs(u * 2f - 1f); a = Mathf.Clamp01(a * 2.2f); break;
+            }
+            a = Mathf.SmoothStep(0f, 1f, a);
+            if (horizontal) t.SetPixel(i, 0, new Color(0f, 0f, 0f, a)); else t.SetPixel(0, i, new Color(0f, 0f, 0f, a));
+        }
+        t.Apply();
+        degradados[d] = t;
+        return t;
+    }
+
+    /// <summary>Fondo negro que se desvanece hacia un lado (opacidad máxima <paramref name="alfa"/>).</summary>
+    public static void Degradar(Rect r, Desde d, float alfa)
+    {
+        if (Event.current.type != EventType.Repaint) return;
+        Color antes = GUI.color;
+        GUI.color = new Color(1f, 1f, 1f, alfa);
+        GUI.DrawTexture(r, Degradado(d), ScaleMode.StretchToFill, true);
+        GUI.color = antes;
+    }
 }
 
 /// <summary>
-/// HUD del jugador: vida/resistencia y estado (abajo izquierda), inventario con teclas (abajo centro),
-/// mira con acciones disponibles (centro), avisos (arriba centro), situación de la evacuación (arriba derecha)
-/// y la ayuda de controles con [F1].
+/// HUD mínimo: un punto de mira, la acción que puedes hacer, dos líneas finas de vida y aliento, y lo que llevas.
+/// [TAB] abre y cierra el objetivo, las misiones, tu grupo y los controles.
 /// </summary>
 public class HUDSupervivencia : MonoBehaviour
 {
+    public static bool PanelAbierto { get; private set; }
+
     ControladorPrimeraPersona fp;
     SaludJugador salud;
     InventarioPersona inventario;
-    IdentidadPersona identidad;
     ManipuladorObjetosFisicos manipulador;
     ComandanteNPC comandante;
-    bool ayudaVisible;
-    float ayudaInicialHasta;
+    LinternaJugador linterna;
     float vidaMostrada = 1f;
-    float golpeHasta;
+    float alfaVitales = 1f;
+    float ultimoCambio;
 
     void Awake()
     {
         GestorIndicaciones.HUDExterno = true;
+        GestorIndicaciones.Silencio = true;   // sin carteles de avisos
         fp = GetComponent<ControladorPrimeraPersona>();
         salud = GetComponent<SaludJugador>();
         inventario = GetComponent<InventarioPersona>();
-        identidad = GetComponent<IdentidadPersona>();
         manipulador = GetComponent<ManipuladorObjetosFisicos>();
-        ayudaInicialHasta = Time.time + 30f;
     }
 
     void Update()
     {
-        if (Keyboard.current != null && Keyboard.current.f1Key.wasPressedThisFrame) ayudaVisible = !ayudaVisible;
+        Keyboard k = Keyboard.current;
+        if (k != null && k.tabKey.wasPressedThisFrame) PanelAbierto = !PanelAbierto;
         if (inventario == null) inventario = GetComponent<InventarioPersona>();
-        if (identidad == null) identidad = GetComponent<IdentidadPersona>();
         if (manipulador == null) manipulador = GetComponent<ManipuladorObjetosFisicos>();
+        if (linterna == null) linterna = GetComponent<LinternaJugador>();
+        if (comandante == null) comandante = GetComponent<ComandanteNPC>();
         if (salud != null)
         {
             float p = salud.PorcentajeVida;
-            if (p < vidaMostrada - 0.02f) golpeHasta = Time.time + 0.5f;
+            if (Mathf.Abs(p - vidaMostrada) > 0.005f) ultimoCambio = Time.time;
             vidaMostrada = Mathf.MoveTowards(vidaMostrada, p, Time.deltaTime * 0.6f);
             if (p > vidaMostrada) vidaMostrada = p;
         }
+        // Las barras se desvanecen cuando todo está bien
+        SistemaEstamina e = fp != null ? fp.Estamina : null;
+        bool importa = PanelAbierto || (salud != null && salud.PorcentajeVida < 0.99f) || (e != null && e.Porcentaje < 0.99f) || Time.time - ultimoCambio < 3f;
+        alfaVitales = Mathf.MoveTowards(alfaVitales, importa ? 1f : 0.6f, Time.deltaTime * 1.5f);
     }
 
     void OnGUI()
@@ -215,285 +261,179 @@ public class HUDSupervivencia : MonoBehaviour
         float W = EscalaUI.Ancho, H = EscalaUI.Alto;
 
         DibujarMira(W, H);
-        DibujarAviso(W);
-        DibujarSituacion(W);
         DibujarVitales(H);
-        DibujarInventario(W, H);
-        DibujarAyuda(W, H);
+        DibujarEquipo(W, H);
+        if (PanelAbierto) DibujarPanel(W, H);
     }
 
-    // ─────────────────────────────── Centro ───────────────────────────────
+    // ─────────────────────────────── Texto simple ───────────────────────────────
+
+    const string Ambar = "#ffc35a";
+    static readonly Color Blanco = new Color(1f, 1f, 1f, 1f);
+    static readonly Color Gris = new Color(0.78f, 0.79f, 0.8f, 1f);
+
+    /// <summary>"[E] Abrir puerta" → la tecla en ámbar y el resto en blanco, sin cajas.</summary>
+    static string Teclas(string t) =>
+        System.Text.RegularExpressions.Regex.Replace(t ?? "", @"\[([^\]]+)\]", "<b><color=" + Ambar + ">$1</color></b>");
+
+    static void Texto(Rect r, string texto, int tam, TextAnchor a, Color c, FontStyle f = FontStyle.Normal)
+    {
+        GUIStyle s = EstiloHUD.Estilo(tam, f, a);
+        s.richText = true;
+        EstiloHUD.Etiqueta(r, texto, s, c);
+    }
+
+    static float Ancho(string texto, int tam, FontStyle f = FontStyle.Normal) =>
+        EstiloHUD.Estilo(tam, f).CalcSize(new GUIContent(texto)).x;
+
+    // ─────────────────────────────── Mira ───────────────────────────────
 
     void DibujarMira(float W, float H)
     {
         Vector2 c = new Vector2(W * 0.5f, H * 0.5f);
         string prompt = GestorIndicaciones.Instancia != null ? GestorIndicaciones.Instancia.PromptActual : null;
         string ayuda = manipulador != null ? manipulador.TextoAyuda : null;
-        if (comandante == null) comandante = GetComponent<ComandanteNPC>();
         string orden = comandante != null ? comandante.Pista : null;
         bool hayAccion = !string.IsNullOrEmpty(prompt) || !string.IsNullOrEmpty(ayuda);
+        // punto de mira con un borde oscuro: se ve sobre fondos claros y oscuros
+        EstiloHUD.Punto(c, hayAccion ? 4f : 3f, new Color(0f, 0f, 0f, 0.6f));
+        EstiloHUD.Punto(c, hayAccion ? 2.6f : 1.8f, hayAccion ? new Color(1f, 0.77f, 0.35f) : Blanco);
 
-        if (hayAccion)
+        float y = c.y + 34f;
+        foreach (string t in new[] { prompt, ayuda, orden })
         {
-            EstiloHUD.Punto(c, 9f, new Color(1f, 1f, 1f, 0.22f));
-            EstiloHUD.Punto(c, 3.5f, EstiloHUD.Acento);
-        }
-        else
-        {
-            EstiloHUD.Punto(c, 2.5f, new Color(1f, 1f, 1f, 0.75f));
-        }
-
-        float y = c.y + 46f;
-        if (!string.IsNullOrEmpty(prompt)) { Accion(W, y, prompt); y += 36f; }
-        if (!string.IsNullOrEmpty(ayuda)) { Accion(W, y, ayuda); y += 36f; }
-        if (!string.IsNullOrEmpty(orden)) Accion(W, y, orden);
-    }
-
-    static void Accion(float W, float y, string texto)
-    {
-        const int tam = 16;
-        float w = EstiloHUD.MedirConTeclas(texto, tam) + 28f;
-        Rect r = new Rect(W * 0.5f - w * 0.5f, y - 15f, w, 30f);
-        EstiloHUD.Panel(r, EstiloHUD.FondoSuave);
-        EstiloHUD.TextoConTeclas(r.x + 14f, y, texto, tam, EstiloHUD.Texto);
-    }
-
-    // ─────────────────────────────── Avisos ───────────────────────────────
-
-    void DibujarAviso(float W)
-    {
-        GestorIndicaciones g = GestorIndicaciones.Instancia;
-        if (g == null || g.BannerRestante <= 0f || string.IsNullOrEmpty(g.BannerMensaje)) return;
-
-        Color acento; string etiqueta;
-        switch (g.BannerTipo)
-        {
-            case TipoIndicacion.MisionCumplida: acento = EstiloHUD.Bien; etiqueta = "BIEN"; break;
-            case TipoIndicacion.Advertencia: acento = EstiloHUD.Acento; etiqueta = "ALERTA"; break;
-            case TipoIndicacion.PeligroCritico: acento = new Color(1f, 0.3f, 0.25f); etiqueta = "PELIGRO"; break;
-            case TipoIndicacion.InstruccionControl: acento = EstiloHUD.Resistencia; etiqueta = "GUÍA"; break;
-            default: acento = new Color(0.75f, 0.8f, 0.9f); etiqueta = "AVISO"; break;
-        }
-        float entrada = Mathf.Clamp01((g.BannerDuracion - g.BannerRestante) / 0.25f);
-        float salida = Mathf.Clamp01(g.BannerRestante / 0.4f);
-        float a = Mathf.Min(entrada, salida);
-
-        const int tam = 17;
-        GUIStyle s = EstiloHUD.Estilo(tam, FontStyle.Normal, TextAnchor.MiddleLeft);
-        s.wordWrap = true;
-        float ancho = Mathf.Min(640f, W - 520f);
-        float alto = Mathf.Max(44f, s.CalcHeight(new GUIContent(g.BannerMensaje), ancho - 118f) + 18f);
-        Rect r = new Rect(W * 0.5f - ancho * 0.5f, 14f - (1f - entrada) * 20f, ancho, alto);
-        Color antes = GUI.color;
-        GUI.color = new Color(1, 1, 1, a);
-        EstiloHUD.Panel(r, EstiloHUD.Fondo);
-        EstiloHUD.Panel(new Rect(r.x, r.y, 6f, r.height), acento);
-        GUIStyle se = EstiloHUD.Estilo(12, FontStyle.Bold, TextAnchor.MiddleLeft);
-        EstiloHUD.Etiqueta(new Rect(r.x + 16f, r.y, 80f, r.height), etiqueta, se, new Color(acento.r, acento.g, acento.b, a));
-        EstiloHUD.Etiqueta(new Rect(r.x + 92f, r.y + 2f, ancho - 108f, r.height - 4f), g.BannerMensaje, s, new Color(1, 1, 1, a));
-        s.wordWrap = false;
-        GUI.color = antes;
-    }
-
-    // ─────────────────────────────── Situación ───────────────────────────────
-
-    void DibujarSituacion(float W)
-    {
-        GestorSimulacro sim = GestorSimulacro.Instancia;
-        if (sim == null || !sim.EmergenciaActiva) return;
-
-        IReadOnlyList<MisionBase> misiones = sim.Misiones;
-        int lineas = 2 + (misiones != null ? misiones.Count : 0);
-        float ancho = 300f, alto = 40f + lineas * 22f;
-        Rect r = new Rect(W - ancho - 14f, 14f, ancho, alto);
-        EstiloHUD.Panel(r, EstiloHUD.Fondo);
-        GUIStyle t = EstiloHUD.Estilo(13, FontStyle.Bold);
-        GUIStyle s = EstiloHUD.Estilo(14);
-        EstiloHUD.Etiqueta(new Rect(r.x + 14f, r.y + 8f, ancho, 20f), "EVACUACIÓN", t, EstiloHUD.Acento);
-        EstiloHUD.Etiqueta(new Rect(r.x + 110f, r.y + 8f, ancho - 124f, 20f), sim.FormatearTiempo(sim.TiempoEvacuacion), EstiloHUD.Estilo(13, FontStyle.Bold, TextAnchor.MiddleRight), EstiloHUD.TextoTenue);
-
-        float y = r.y + 34f;
-        Fila(r.x, ref y, $"En el patio: <b>{sim.PersonasEvacuadasTotal}/{sim.TotalPersonasRegistradas}</b>", 0, s);
-        Fila(r.x, ref y, $"Rescatados: <b>{sim.PersonasEspecialesSalvadas}/{sim.MetaPersonasASalvar}</b>",
-            sim.PersonasEspecialesSalvadas >= sim.MetaPersonasASalvar ? 1 : 0, s);
-        if (misiones != null)
-        {
-            foreach (MisionBase m in misiones)
-            {
-                if (m == null) continue;
-                int estado = m.Estado == EstadoMision.Completada ? 1 : m.Estado == EstadoMision.Fallida ? -1 : 0;
-                Fila(r.x, ref y, $"{m.Titulo} <color=#9aa0a6>({m.ObtenerProgresoTexto()})</color>", estado, s);
-            }
+            if (string.IsNullOrEmpty(t)) continue;
+            string rico = Teclas(t);
+            float w = Ancho(System.Text.RegularExpressions.Regex.Replace(rico, "<[^>]+>", ""), 16) + 140f;
+            Texto(new Rect(0f, y, W, 24f), rico, 16, TextAnchor.MiddleCenter, Blanco);
+            y += 30f;
         }
     }
 
-    static void Fila(float x, ref float y, string texto, int estado, GUIStyle s)
-    {
-        Color c = estado > 0 ? EstiloHUD.Bien : estado < 0 ? new Color(0.9f, 0.3f, 0.3f) : new Color(1f, 1f, 1f, 0.35f);
-        EstiloHUD.Punto(new Vector2(x + 20f, y + 10f), estado == 0 ? 3.5f : 5f, c);
-        EstiloHUD.Etiqueta(new Rect(x + 32f, y, 260f, 20f), texto, s, estado > 0 ? new Color(0.75f, 0.95f, 0.78f) : EstiloHUD.Texto);
-        y += 22f;
-    }
-
-    // ─────────────────────────────── Vitales ───────────────────────────────
+    // ─────────────────────────────── Vida y aliento ───────────────────────────────
 
     void DibujarVitales(float H)
     {
         if (salud == null) return;
-        float ancho = 330f;
-        List<(string, Color)> estados = Estados();
-        float alto = 92f + (estados.Count > 0 ? 28f : 0f);
-        Rect r = new Rect(14f, H - alto - 14f, ancho, alto);
-        EstiloHUD.Panel(r, EstiloHUD.Fondo);
-
-        string nombre = identidad != null ? identidad.Nombre : "Tú";
-        string detalle = identidad != null ? $"{identidad.Edad} años · {identidad.Estatura:0.00} m" : "";
-        EstiloHUD.Etiqueta(new Rect(r.x + 14f, r.y + 8f, ancho - 28f, 22f), $"<b>{nombre}</b>", EstiloHUD.Estilo(16), EstiloHUD.Texto);
-        EstiloHUD.Etiqueta(new Rect(r.x + 14f, r.y + 8f, ancho - 28f, 22f), detalle, EstiloHUD.Estilo(12, FontStyle.Normal, TextAnchor.MiddleRight), EstiloHUD.TextoTenue);
-
-        // Vida (con "golpe" que se vacía despacio)
+        float x = 32f, y = H - 46f, ancho = 220f;
         float p = salud.PorcentajeVida;
-        Rect bv = new Rect(r.x + 14f, r.y + 38f, ancho - 80f, 14f);
-        EstiloHUD.Barra(bv, vidaMostrada, new Color(1f, 0.85f, 0.75f, 0.5f));
-        Color cv = p < 0.3f ? Color.Lerp(EstiloHUD.Vida, Color.white, Mathf.PingPong(Time.time * 2f, 0.5f)) : EstiloHUD.Vida;
-        EstiloHUD.Panel(new Rect(bv.x, bv.y, Mathf.Max(bv.height, bv.width * p), bv.height), cv);
-        EstiloHUD.Etiqueta(new Rect(bv.xMax + 8f, bv.y - 4f, 60f, 22f), $"<b>{Mathf.CeilToInt(salud.VidaActual)}</b>", EstiloHUD.Estilo(16), Time.time < golpeHasta ? new Color(1f, 0.5f, 0.45f) : EstiloHUD.Texto);
-        EstiloHUD.Etiqueta(new Rect(r.x + 14f, bv.yMax + 1f, 100f, 14f), "VIDA", EstiloHUD.Estilo(10, FontStyle.Bold), EstiloHUD.TextoTenue, false);
 
-        // Resistencia
+        // vida: número + barra fina
+        Color cv = p < 0.3f ? Color.Lerp(new Color(1f, 0.25f, 0.2f), Blanco, Mathf.PingPong(Time.time * 2f, 0.4f)) : Blanco;
+        Texto(new Rect(x, y - 30f, 80f, 26f), Mathf.CeilToInt(salud.VidaActual).ToString(), 22, TextAnchor.MiddleLeft, cv, FontStyle.Bold);
+        EstiloHUD.Panel(new Rect(x, y, ancho, 4f), new Color(1f, 1f, 1f, 0.16f));
+        if (vidaMostrada > p) EstiloHUD.Panel(new Rect(x, y, ancho * vidaMostrada, 4f), new Color(1f, 0.55f, 0.5f, 0.6f));
+        EstiloHUD.Panel(new Rect(x, y, Mathf.Max(4f, ancho * p), 4f), p < 0.3f ? new Color(1f, 0.3f, 0.25f) : Blanco);
+
         SistemaEstamina e = fp != null ? fp.Estamina : null;
         if (e != null)
         {
-            Rect be = new Rect(r.x + 14f, r.y + 68f, ancho - 80f, 8f);
-            EstiloHUD.Barra(be, e.Porcentaje, e.EstaAgotado ? new Color(0.5f, 0.55f, 0.6f) : EstiloHUD.Resistencia);
-            EstiloHUD.Etiqueta(new Rect(be.xMax + 8f, be.y - 6f, 70f, 20f), "RESIST.", EstiloHUD.Estilo(10, FontStyle.Bold), EstiloHUD.TextoTenue, false);
-        }
-
-        // Estados
-        float x = r.x + 14f;
-        foreach ((string texto, Color c) in estados)
-        {
-            GUIStyle s = EstiloHUD.Estilo(12, FontStyle.Bold, TextAnchor.MiddleCenter);
-            float w = s.CalcSize(new GUIContent(texto)).x + 16f;
-            Rect chip = new Rect(x, r.yMax - 32f, w, 22f);
-            EstiloHUD.Panel(chip, new Color(c.r, c.g, c.b, 0.28f));
-            EstiloHUD.Etiqueta(chip, texto, s, c, false);
-            x += w + 6f;
+            EstiloHUD.Panel(new Rect(x, y + 10f, ancho * 0.7f, 2f), new Color(1f, 1f, 1f, 0.14f));
+            EstiloHUD.Panel(new Rect(x, y + 10f, Mathf.Max(2f, ancho * 0.7f * e.Porcentaje), 2f),
+                e.EstaAgotado ? new Color(0.6f, 0.6f, 0.62f) : new Color(0.55f, 0.8f, 1f));
         }
     }
 
-    List<(string, Color)> Estados()
-    {
-        List<(string, Color)> l = new List<(string, Color)>();
-        if (salud != null && salud.EstaEnHumo)
-        {
-            bool agachado = fp != null && fp.EstaAgachado;
-            l.Add(agachado ? ("HUMO · agachado", EstiloHUD.Acento) : ("HUMO · ¡AGÁCHATE! (C)", new Color(1f, 0.4f, 0.35f)));
-        }
-        else if (fp != null && fp.EstaAgachado) l.Add(("AGACHADO", EstiloHUD.TextoTenue));
-        if (salud != null && salud.EstaArdiendo) l.Add(("¡EN LLAMAS!", new Color(1f, 0.45f, 0.2f)));
-        if (fp != null && fp.Estamina != null && fp.Estamina.EstaAgotado) l.Add(("AGOTADO", new Color(0.6f, 0.75f, 0.9f)));
-        if (manipulador != null && manipulador.SosteniendoObjeto)
-            l.Add((manipulador.ModoActual == ManipuladorObjetosFisicos.Modo.Arrastrar ? "ARRASTRANDO" : "CARGANDO", EstiloHUD.Acento));
-        if (salud != null && salud.PorcentajeVida < 0.3f) l.Add(("HERIDO GRAVE", new Color(1f, 0.4f, 0.35f)));
-        return l;
-    }
+    // ─────────────────────────────── Lo que llevas ───────────────────────────────
 
-    // ─────────────────────────────── Inventario ───────────────────────────────
-
-    void DibujarInventario(float W, float H)
+    void DibujarEquipo(float W, float H)
     {
         ControladorExtintor ext = GetComponent<ControladorExtintor>();
         HerramientaContundente tubo = GetComponent<HerramientaContundente>();
-        bool tieneExt = ext != null && ext.TieneExtintor;
-        bool tieneTubo = tubo != null && tubo.EstaPoseida;
-        int botiquines = inventario != null ? inventario.Botiquines : 0;
-        int comida = inventario != null ? inventario.Comida : 0;
+        List<(string tecla, string texto, bool activo)> partes = new List<(string, string, bool)>();
 
-        const float lado = 74f, sep = 8f;
-        int n = 4;
-        float total = n * lado + (n - 1) * sep;
-        float x = W * 0.5f - total * 0.5f;
-        float y = H - lado - 16f;
+        if (ext != null && ext.TieneExtintor) partes.Add(("1", $"Extintor  {Mathf.RoundToInt(ext.PorcentajeCarga * 100f)}%", ext.EstaActivaEnMano));
+        if (tubo != null && tubo.EstaPoseida) partes.Add(("2", "Barra", tubo.EstaActivaEnMano));
+        if (inventario != null && inventario.Botiquines > 0) partes.Add(("3", $"Botiquín ×{inventario.Botiquines}", false));
+        if (inventario != null && inventario.Comida > 0) partes.Add(("4", $"Comida ×{inventario.Comida}", false));
+        if (linterna != null && linterna.Tiene) partes.Add(("L", $"Linterna  {Mathf.RoundToInt(linterna.Bateria * 100f)}%", linterna.Encendida));
+        if (AyudanteNPC.Grupo.Count > 0) partes.Add(("", $"Grupo  {AyudanteNPC.Grupo.Count}", false));
+        if (partes.Count == 0) return;
 
-        Ranura(new Rect(x, y, lado, lado), "1", "Extintor", tieneExt, tieneExt && ext.EstaActivaEnMano,
-            tieneExt ? $"{Mathf.RoundToInt(ext.PorcentajeCarga * 100f)}%" : "", tieneExt ? ext.PorcentajeCarga : -1f);
-        Ranura(new Rect(x + (lado + sep), y, lado, lado), "2", "Barra", tieneTubo, tieneTubo && tubo.EstaActivaEnMano, "", -1f);
-        Ranura(new Rect(x + 2 * (lado + sep), y, lado, lado), "3", "Botiquín", botiquines > 0, false, botiquines > 0 ? $"x{botiquines}" : "", -1f);
-        Ranura(new Rect(x + 3 * (lado + sep), y, lado, lado), "4", "Comida", comida > 0, false, comida > 0 ? $"x{comida}" : "", -1f);
-
-        // Capacidad (bolsillos o mochila)
-        if (inventario != null)
+        // de derecha a izquierda, una línea por objeto (lo activo en blanco, lo demás gris claro)
+        float y = H - 40f;
+        for (int i = partes.Count - 1; i >= 0; i--)
         {
-            string cap = $"{(inventario.TieneMochila ? "MOCHILA" : "BOLSILLOS")}  {inventario.Ocupado}/{inventario.Capacidad}";
-            GUIStyle s = EstiloHUD.Estilo(12, FontStyle.Bold, TextAnchor.MiddleCenter);
-            float w = s.CalcSize(new GUIContent(cap)).x + 22f;
-            Rect r = new Rect(W * 0.5f - w * 0.5f, y - 28f, w, 22f);
-            EstiloHUD.Panel(r, EstiloHUD.FondoSuave);
-            EstiloHUD.Etiqueta(r, cap, s, inventario.Libre == 0 ? EstiloHUD.Acento : EstiloHUD.TextoTenue, false);
-        }
-
-        bool algunaEnMano = (tieneExt && ext.EstaActivaEnMano) || (tieneTubo && tubo.EstaActivaEnMano);
-        if (algunaEnMano)
-        {
-            EstiloHUD.TextoConTeclas(x + total + 14f, y + lado * 0.5f - 12f, "[Clic Izq.] Usar", 13, EstiloHUD.TextoTenue);
-            EstiloHUD.TextoConTeclas(x + total + 14f, y + lado * 0.5f + 14f, "[Q] Guardar", 13, EstiloHUD.TextoTenue);
+            var (tecla, texto, activo) = partes[i];
+            string t = (tecla.Length > 0 ? $"<b><color={Ambar}>{tecla}</color></b>   " : "") + texto;
+            Texto(new Rect(W - 432f, y, 400f, 22f), t, activo ? 16 : 14, TextAnchor.MiddleRight, activo ? Blanco : Gris, activo ? FontStyle.Bold : FontStyle.Normal);
+            y -= 22f;
         }
     }
 
-    static void Ranura(Rect r, string tecla, string nombre, bool tiene, bool activa, string valor, float carga)
+    // ─────────────────────────────── TAB ───────────────────────────────
+
+    void DibujarPanel(float W, float H)
     {
-        EstiloHUD.Panel(r, activa ? new Color(EstiloHUD.Acento.r, EstiloHUD.Acento.g, EstiloHUD.Acento.b, 0.9f) : EstiloHUD.Fondo);
-        if (activa) EstiloHUD.Panel(new Rect(r.x + 3f, r.y + 3f, r.width - 6f, r.height - 6f), EstiloHUD.Fondo);
-        float a = tiene ? 1f : 0.35f;
-        EstiloHUD.Tecla(r.x + 6f, r.y + 14f, tecla, 11);
-        EstiloHUD.Etiqueta(new Rect(r.x, r.y + 26f, r.width, 22f), nombre, EstiloHUD.Estilo(13, FontStyle.Bold, TextAnchor.MiddleCenter),
-            new Color(1f, 1f, 1f, a));
-        if (!string.IsNullOrEmpty(valor))
-        {
-            EstiloHUD.Etiqueta(new Rect(r.x, r.y + 46f, r.width, 18f), valor, EstiloHUD.Estilo(13, FontStyle.Normal, TextAnchor.MiddleCenter), EstiloHUD.Acento);
-        }
-        if (carga >= 0f)
-        {
-            EstiloHUD.Barra(new Rect(r.x + 8f, r.yMax - 8f, r.width - 16f, 4f), carga, EstiloHUD.Resistencia);
-        }
-    }
 
-    // ─────────────────────────────── Ayuda ───────────────────────────────
-
-    void DibujarAyuda(float W, float H)
-    {
-        if (!ayudaVisible)
+        float x = 40f, y = 160f;   // arriba queda el objetivo de la historia
+        GestorSimulacro sim = GestorSimulacro.Instancia;
+        if (sim != null && sim.EmergenciaActiva)
         {
-            string pista = Time.time < ayudaInicialHasta ? "[F1] Ver controles" : "[F1] Controles";
-            float w = EstiloHUD.MedirConTeclas(pista, 13) + 20f;
-            Rect rp = new Rect(W - w - 14f, H - 40f, w, 28f);
-            EstiloHUD.Panel(rp, EstiloHUD.FondoSuave);
-            EstiloHUD.TextoConTeclas(rp.x + 10f, rp.center.y, pista, 13, EstiloHUD.TextoTenue);
-            return;
-        }
-
-        string[][] grupos =
-        {
-            new[] { "MOVERSE", "[W][A][S][D] Caminar", "[Shift] Correr", "[C] Agacharse (respiras menos humo)", "[Espacio] Saltar" },
-            new[] { "INTERACTUAR", "[E] Usar / auxiliar / revisar cuerpos", "[F] Alzar o arrastrar objetos", "[Clic Der.] Lanzar lo que llevas" },
-            new[] { "INVENTARIO", "[1] Extintor   [2] Barra", "[Clic Izq.] Usar herramienta  [Q] Guardar", "[3] / [H] Botiquín   [4] / [J] Comer" },
-            new[] { "PERSONAS", "[G] Sumar / soltar del grupo", "[Z] Síganme / esperen   [B] Evacuen", "[V] Orden rápida  (mantener: ruleta)" },
-        };
-        float ancho = 760f, alto = 300f;
-        Rect r = new Rect(W * 0.5f - ancho * 0.5f, H * 0.5f - alto * 0.5f, ancho, alto);
-        EstiloHUD.Panel(r, new Color(0.03f, 0.04f, 0.05f, 0.92f));
-        EstiloHUD.Etiqueta(new Rect(r.x + 24f, r.y + 14f, 400f, 26f), "<b>CONTROLES</b>", EstiloHUD.Estilo(20), EstiloHUD.Acento);
-        EstiloHUD.TextoConTeclas(r.xMax - 140f, r.y + 27f, "[F1] Cerrar", 13, EstiloHUD.TextoTenue);
-        for (int g = 0; g < grupos.Length; g++)
-        {
-            float gx = r.x + 24f + (g % 2) * (ancho * 0.5f);
-            float gy = r.y + 56f + (g / 2) * 120f;
-            EstiloHUD.Etiqueta(new Rect(gx, gy, 300f, 20f), grupos[g][0], EstiloHUD.Estilo(12, FontStyle.Bold), EstiloHUD.TextoTenue);
-            for (int i = 1; i < grupos[g].Length; i++)
+            Titulo(x, ref y, "EVACUACIÓN", sim.FormatearTiempo(sim.TiempoEvacuacion));
+            Linea(x, ref y, $"En el patio   {sim.PersonasEvacuadasTotal} / {sim.TotalPersonasRegistradas}", 0);
+            Linea(x, ref y, $"Rescatados   {sim.PersonasEspecialesSalvadas} / {sim.MetaPersonasASalvar}", sim.PersonasEspecialesSalvadas >= sim.MetaPersonasASalvar ? 1 : 0);
+            IReadOnlyList<MisionBase> misiones = sim.Misiones;
+            if (misiones != null)
             {
-                EstiloHUD.TextoConTeclas(gx, gy + 12f + i * 24f, grupos[g][i], 14, EstiloHUD.Texto);
+                y += 14f;
+                Titulo(x, ref y, "MISIONES", null);
+                foreach (MisionBase m in misiones)
+                {
+                    if (m == null) continue;
+                    int estado = m.Estado == EstadoMision.Completada ? 1 : m.Estado == EstadoMision.Fallida ? -1 : 0;
+                    Linea(x, ref y, $"{m.Titulo}   <color=#b9bcbf>{m.ObtenerProgresoTexto()}</color>", estado);
+                }
             }
+            y += 14f;
         }
+
+        if (AyudanteNPC.Grupo.Count > 0)
+        {
+            Titulo(x, ref y, "GRUPO", $"{AyudanteNPC.Grupo.Count} / {AyudanteNPC.MaximoGrupo}");
+            foreach (AyudanteNPC a in AyudanteNPC.Grupo)
+            {
+                if (a == null || a.Npc == null) continue;
+                float v = a.Npc.Salud != null ? a.Npc.Salud.PorcentajeVida : 1f;
+                string cv = v > 0.6f ? "#ffffff" : v > 0.3f ? "#ffcc55" : "#ff5a4a";
+                Texto(new Rect(x, y, 520f, 24f), $"{a.Npc.NombreVisible}   <color={cv}>{Mathf.RoundToInt(v * 100f)}%</color>   <color=#b9bcbf>{a.DescripcionEstado()}</color>", 15, TextAnchor.MiddleLeft, Blanco);
+                y += 24f;
+            }
+            y += 14f;
+        }
+
+        Titulo(x, ref y, "CONTROLES", null);
+        string[] controles =
+        {
+            "[WASD] moverse    [Shift] correr    [Espacio] saltar",
+            "[C] agacharse: respiras menos humo",
+            "[E] usar · ayudar · revisar    [F] alzar o arrastrar",
+            "[Clic izq.] usar herramienta    [Clic der.] lanzar    [Q] guardar",
+            "[1] extintor   [2] barra   [3] botiquín   [4] comer",
+            "[L] linterna",
+            "[G] sumar al grupo    [Z] síganme / esperen    [B] evacuen",
+            "[V] orden rápida (mantener: ruleta)",
+        };
+        foreach (string c in controles)
+        {
+            Texto(new Rect(x, y, 540f, 22f), Teclas(c), 14, TextAnchor.MiddleLeft, Blanco);
+            y += 23f;
+        }
+    }
+
+    static void Titulo(float x, ref float y, string titulo, string derecha)
+    {
+        Texto(new Rect(x, y, 300f, 22f), titulo, 12, TextAnchor.MiddleLeft, new Color(1f, 0.77f, 0.35f), FontStyle.Bold);
+        if (!string.IsNullOrEmpty(derecha)) Texto(new Rect(x + 140f, y, 200f, 22f), derecha, 13, TextAnchor.MiddleLeft, Gris);
+        y += 20f;
+        EstiloHUD.Panel(new Rect(x, y, 360f, 1f), new Color(1f, 1f, 1f, 0.18f));
+        y += 8f;
+    }
+
+    static void Linea(float x, ref float y, string texto, int estado)
+    {
+        string marca = estado > 0 ? "<color=#7fe08f>✓</color>" : estado < 0 ? "<color=#ff6a55>✗</color>" : "<color=#9a9da0>–</color>";
+        Texto(new Rect(x, y, 520f, 24f), $"{marca}   {texto}", 15, TextAnchor.MiddleLeft, estado > 0 ? new Color(0.78f, 0.96f, 0.82f) : Blanco);
+        y += 24f;
     }
 }

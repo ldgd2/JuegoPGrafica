@@ -28,6 +28,8 @@ public abstract class SaludBase : MonoBehaviour, IDanable
     public bool EstaVivo => !muerto && vida > 0f;
     public bool EstaArdiendo => EstaVivo && tiempoEnLlamas > 0f;
     public TipoDano UltimaCausaDano { get; protected set; } = TipoDano.Generico;
+    /// <summary>El último golpe recibido completo (quién, con qué, desde qué altura cayó).</summary>
+    public InfoDano UltimoDano { get; protected set; }
 
     public event Action<float, float> AlCambiarVida;
     public event Action<InfoDano, float> AlRecibirDano;
@@ -104,6 +106,7 @@ public abstract class SaludBase : MonoBehaviour, IDanable
         }
 
         UltimaCausaDano = info.Tipo;
+        UltimoDano = info;
         vida = Mathf.Max(0f, vida - danoFinal);
 
         NotificarCambioVida();

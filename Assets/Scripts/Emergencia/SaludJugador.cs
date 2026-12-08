@@ -152,7 +152,12 @@ public class SaludJugador : SaludBase
     {
         if (pantallaRoja != null)
         {
-            float alfa = (1f - PorcentajeVida) * 0.5f;
+            // La vida baja ya no tiñe de rojo (eso lo hace EfectoSaludBaja: blanco y negro salvo el rojo).
+            // Solo el fuego y el humo dejan un velo, y nada de velo al terminar, al morir ni en la cámara de muertes.
+            float alfa = 0f;
+            bool sinVelo = !EstaVivo || CamaraMuertes.Activa || SistemaRelevoJugador.SecuenciaActiva ||
+                           (GestorSimulacro.Instancia != null && GestorSimulacro.Instancia.SimulacroFinalizado);
+            if (sinVelo) { ardiendo = false; enHumo = false; }
             if (ardiendo)
             {
                 alfa += 0.15f + Mathf.PingPong(Time.time * 2f, 0.15f);

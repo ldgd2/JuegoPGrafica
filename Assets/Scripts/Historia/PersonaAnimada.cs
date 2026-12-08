@@ -359,7 +359,9 @@ public class PersonaAnimada : MonoBehaviour
     bool muerto, tendido;
     int sentado;            // 0 = no, 1 = sentado atento, 2 = sentado escribiendo
 
-    static readonly string[] nombresClips = { "Idle", "Idle_Neutral", "Walk", "Run", "Death", "HitRecieve", "HitRecieve_2", "Interact", "Wave", "Punch_Right", "Punch_Left", "Roll", "Kick_Right", "Sit", "Sit_Write" };
+    static readonly string[] nombresClips = { "Idle", "Idle_Neutral", "Walk", "Run", "Death", "HitRecieve", "HitRecieve_2", "Interact", "Wave", "Punch_Right", "Punch_Left", "Roll", "Kick_Right", "Sit", "Sit_Write",
+        "Toser", "Muerte_Asfixia", "Muerte_Aplastado", "Muerte_Quemado", "Muerte_Caida", "Muerte_Herida",
+        "Correr_Ardiendo", "Cayendo", "Cayendo_Bolita", "Cayendo_Cubrirse", "Muerte_Golpe", "Muerte_Electrocutado", "Muerte_Infarto", "Muerte_Pisoteado", "Muerte_Extintor" };
 
     static string NombreCorto(string completo)
     {
@@ -419,7 +421,7 @@ public class PersonaAnimada : MonoBehaviour
         if (grafo.IsValid()) grafo.Destroy();
     }
 
-    bool Tiene(string clip) => anim != null ? nombresLegacy.ContainsKey(clip) : clips.ContainsKey(clip);
+    public bool Tiene(string clip) => anim != null ? nombresLegacy.ContainsKey(clip) : clips.ContainsKey(clip);
 
     float Duracion(string clip)
     {
@@ -579,14 +581,78 @@ public class PersonaAnimada : MonoBehaviour
     public bool Sentado => sentado > 0;
 
     /// <summary>Cae muerto (la animación queda congelada en el último cuadro).</summary>
-    public void Morir()
+    public void Morir() => Morir(TipoDano.Generico, false);
+
+    /// <summary>
+    /// Muere con la animación de su causa: asfixia (tose, cae de rodillas y se desploma), aplastado (se cubre
+    /// y el golpe lo derriba), quemado (agita los brazos y se retuerce), caída (de bruces) o herida (se sienta y cae de espaldas).
+    /// </summary>
+    public void Morir(TipoDano causa, bool sinCausaUsarClasica = false)
     {
         if (muerto) return;
         muerto = true;
         tendido = false;
         sentado = 0;
-        Reproducir("Death", 0.1f, false);
+        string clip = ClipMuerte(causa);
+        if (sinCausaUsarClasica && causa == TipoDano.Generico) clip = "Death";
+        if (!Tiene(clip)) clip = "Death";
+        Reproducir(clip, 0.15f, false);
     }
+
+    /// <summary>Muere con la animación de su causa y, si alguien lo mató, del arma ("tubo", "extintor"…).</summary>
+    public void Morir(TipoDano causa, string arma)
+    {
+        if (muerto) return;
+        muerto = true;
+        tendido = false;
+        sentado = 0;
+        string clip = ClipMuerte(causa, arma);
+        if (!Tiene(clip)) clip = ClipMuerte(causa);
+        if (!Tiene(clip)) clip = "Death";
+        Reproducir(clip, 0.15f, false);
+    }
+
+    public static string ClipMuerte(TipoDano causa, string arma = null)
+    {
+        if (arma == "extintor") return "Muerte_Extintor";
+        if (arma == "tubo" || arma == "golpe") return "Muerte_Golpe";
+        switch (causa)
+        {
+            case TipoDano.Humo:
+            case TipoDano.Asfixia: return "Muerte_Asfixia";
+            case TipoDano.Fuego: return "Muerte_Quemado";
+            case TipoDano.Derrumbe: return "Muerte_Aplastado";
+            case TipoDano.Contundente: return "Muerte_Golpe";
+            case TipoDano.Caida: return "Muerte_Caida";
+            case TipoDano.Electrico: return "Muerte_Electrocutado";
+            case TipoDano.Pisoteo: return "Muerte_Pisoteado";
+            case TipoDano.Infarto: return "Muerte_Infarto";
+            default: return "Muerte_Herida";
+        }
+    }
+
+    public float DuracionMuerte(TipoDano causa, string arma)
+    {
+        string c = ClipMuerte(causa, arma);
+        if (Tiene(c)) return Duracion(c);
+        return DuracionMuerte(causa);
+    }
+
+    /// <summary>Reproduce un clip en bucle (correr ardiendo, cayendo, correr…).</summary>
+    public void Bucle(string clip, float velocidad = 1f)
+    {
+        if (Tiene(clip)) Reproducir(clip, 0.15f, true, velocidad);
+    }
+
+    /// <summary>Duración de la animación de muerte de esa causa (para la cámara de muertes).</summary>
+    public float DuracionMuerte(TipoDano causa)
+    {
+        string c = ClipMuerte(causa);
+        return Tiene(c) ? Duracion(c) : Duracion("Death");
+    }
+
+    /// <summary>Tose doblado (en el humo).</summary>
+    public void Toser() => Gesto("Toser", Random.Range(0.85f, 1.1f));
 
     public bool Muerto => muerto;
 

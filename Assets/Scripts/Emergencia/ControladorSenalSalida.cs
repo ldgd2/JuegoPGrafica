@@ -46,8 +46,35 @@ public class ControladorSenalSalida : MonoBehaviour
         {
             renderizadorSenal = GetComponentInChildren<Renderer>();
         }
+        UsarMaterialShaderGraph();
         bloquePropiedades = new MaterialPropertyBlock();
         CambiarEstado(estadoInicial);
+    }
+
+    static Material materialSG;
+    static bool materialBuscado;
+
+    /// <summary>
+    /// Si existe Assets/Resources/SenalSalida_SG.mat (material hecho con el Shader Graph de la señal), se usa en
+    /// lugar del material del modelo. El script le pasa _EstadoSenal, _ColorSenal, _VelocidadParpadeo e _IntensidadEmision.
+    /// </summary>
+    void UsarMaterialShaderGraph()
+    {
+        if (!materialBuscado)
+        {
+            materialBuscado = true;
+            materialSG = Resources.Load<Material>("SenalSalida_SG");
+            if (materialSG == null) Debug.LogWarning("ControladorSenalSalida: falta Assets/Resources/SenalSalida_SG.mat (material del Shader Graph); se usa el material del modelo.");
+        }
+        if (materialSG == null || renderizadorSenal == null) return;
+        Material[] mats = renderizadorSenal.sharedMaterials;
+        bool cambio = false;
+        for (int i = 0; i < mats.Length; i++)
+        {
+            if (mats[i] != null && mats[i].name.Contains("Senal")) { mats[i] = materialSG; cambio = true; }
+        }
+        if (!cambio && mats.Length > 0) { mats[0] = materialSG; }
+        renderizadorSenal.sharedMaterials = mats;
     }
 
     void OnEnable()
@@ -131,7 +158,7 @@ public class ControladorSenalSalida : MonoBehaviour
             // Propiedades dedicadas para el Shader Graph de Señal de Salida
             bloquePropiedades.SetFloat(IDEstadoSenal, (int)EstadoActual);
             bloquePropiedades.SetColor(IDColorSenal, colorBase);
-            bloquePropiedades.SetFloat(IDVelocidadParpadeo, velParpadeo);
+            bloquePropiedades.SetFloat(IDVelocidadParpadeo, velParpadeo * 2f * Mathf.PI); // el grafo hace sin(tiempo × velocidad): en Hz
             bloquePropiedades.SetFloat(IDIntensidadEmision, emision);
 
             // Respaldo compatible con URP Lit / Unlit mientras se asigna el material Shader Graph

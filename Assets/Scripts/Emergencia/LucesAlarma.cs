@@ -150,10 +150,10 @@ public class LucesAlarma : MonoBehaviour
 
         if (sol != null)
         {
-            sol.intensity = intendidadSolEmergencia;
+            sol.intensity = Mathf.Min(sol.intensity, intendidadSolEmergencia); // de noche no "prende" la luna
         }
 
-        RenderSettings.ambientIntensity = intensidadCieloEmergencia;
+        RenderSettings.ambientIntensity = Mathf.Min(RenderSettings.ambientIntensity, intensidadCieloEmergencia);
         DynamicGI.UpdateEnvironment();
 
         if (luces != null)

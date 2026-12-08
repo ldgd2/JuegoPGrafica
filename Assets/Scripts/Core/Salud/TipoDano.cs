@@ -11,7 +11,23 @@ public enum TipoDano
     Derrumbe,
     Asfixia,
     Contundente,
-    Caida
+    Caida,
+    Electrico,   // cables pelados, tableros, baterías
+    Pisoteo,     // aplastado por la multitud en pánico
+    Infarto      // el corazón no aguantó el pánico
+}
+
+/// <summary>
+/// Una caída solo puede matar desde una altura considerable (un tramo de escalera que colapsa, un piso que
+/// cede, una ventana). Tropezar o caer de poca altura lastima, pero nunca mata ni cuenta como "muerte por caída".
+/// </summary>
+public static class Caidas
+{
+    public const float AlturaMortal = 6f;
+
+    /// <summary>Daño de una caída: por debajo de la altura mortal deja al menos 1 punto de vida.</summary>
+    public static float Dano(float altura, float dano, float vidaActual) =>
+        altura >= AlturaMortal ? dano : Mathf.Min(dano, Mathf.Max(0f, vidaActual - 1f));
 }
 
 /// <summary>
@@ -25,6 +41,8 @@ public struct InfoDano
     public bool IgnoraMitigacion;
     public Vector3 PuntoImpacto;
     public Vector3 DireccionImpacto;
+    /// <summary>Metros que cayó (solo para daño por caída: la cámara de muertes recrea la caída).</summary>
+    public float AlturaCaida;
 
     public InfoDano(
         float cantidad,
@@ -40,6 +58,7 @@ public struct InfoDano
         IgnoraMitigacion = ignoraMitigacion;
         PuntoImpacto = puntoImpacto;
         DireccionImpacto = direccionImpacto;
+        AlturaCaida = 0f;
     }
 }
 

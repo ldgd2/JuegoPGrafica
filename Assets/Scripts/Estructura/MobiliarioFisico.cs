@@ -330,6 +330,7 @@ public static class MobiliarioFisico
         MuebleFisico mueble = go.AddComponent<MuebleFisico>();
         mueble.Tipo = tipo;
         mueble.Lanzable = tipo == TipoMueble.Silla || tipo == TipoMueble.Pupitre || tipo == TipoMueble.Objeto;
+        MuebleDestructible.Agregar(go, MuebleFisico.NombreDe(tipo));
 
         ObjetoLanzable lanzable = go.AddComponent<ObjetoLanzable>();
         lanzable.Configurar(MuebleFisico.NombreDe(tipo), tipo == TipoMueble.Silla ? 2.2f : 1.6f, true);

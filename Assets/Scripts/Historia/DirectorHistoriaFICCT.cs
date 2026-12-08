@@ -30,13 +30,17 @@ public class DirectorHistoriaFICCT : MonoBehaviour
     [Tooltip("Si el jugador tarda demasiado en llegar al aula, la catástrofe ocurre igual (segundos).")]
     [SerializeField] float segundosMaximosAntesDeCatastrofe = 360f;
 
-    static readonly string[] lineasIntro =
+    // La hora de llegada es la hora al azar de la partida; el examen empieza en la siguiente media hora.
+    static float HoraExamen => Mathf.Ceil((HoraDelDia.Hora + 0.15f) * 2f) / 2f;
+    static string Reloj(float h) { h = (h % 24f + 24f) % 24f; return $"{Mathf.FloorToInt(h):00}:{Mathf.FloorToInt(h % 1f * 60f):00}"; }
+    static string[] lineasIntroCache;
+    static string[] lineasIntro => lineasIntroCache ??= new[]
     {
         "FICCT — Facultad de Ingeniería en Ciencias de la Computación y Telecomunicaciones",
-        "Jueves 12 de diciembre · 18:47",
+        $"Jueves 12 de diciembre · {Reloj(HoraDelDia.Hora)}",
         "",
         "Llegas tarde al segundo parcial de Sistemas Operativos.",
-        "El examen es a las 19:00 en el Aula Norte 2, en el 4.º piso.",
+        $"El examen es a las {Reloj(HoraExamen)} en el Aula Norte 2, en el 4.º piso.",
         "",
         "Nadie sabe que, en el laboratorio de cómputo del 3.er piso,",
         "un tablero eléctrico lleva semanas recalentándose…",
@@ -256,7 +260,7 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         EstablecerObjetivo(CoordenadasFICCT.B(2f, 43f, CoordenadasFICCT.PisoP4 + 1f));
 
         StartCoroutine(Desvanecer());
-        yield return Decir("Tú: (Mierda, 18:50… tengo que subir hasta el 4.º piso.)", 4f);
+        yield return Decir($"Tú: (Vaya, {Reloj(HoraDelDia.Hora + 0.05f)}… tengo que subir hasta el 4.º piso.)", 4f);
         yield return Decir("Usa las escaleras principales (al oeste) o las de emergencia (al este).", 4f);
 
         // Espera a que llegue al aula, a que alguien active la alarma antes, o a que pase demasiado tiempo.
@@ -450,9 +454,13 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         EdificioDestructible.Explosion(centroLab, 9f, 850f, gameObject);
         SistemaFuego.OndaDeCalor(centroLab, 9f, 600f);
         AmbientacionFICCT.CortarLuz(0);
-        HumoAmbiente humo = FindAnyObjectByType<HumoAmbiente>();
-        if (humo != null) humo.Activar();
-        CrearHumo(-16f, 4f, CoordenadasFICCT.PisoP3, 24f, 56f, 8f);
+        SoltarHumo(-16f, -6f, CoordenadasFICCT.PisoP3, 7f, 0.9f);   // la explosión llena el laboratorio de humo
+        // Cables pelados que quedaron colgando del laboratorio: electrocutan a quien pase muy cerca.
+        CableSuelto.Crear(CoordenadasFICCT.B(-13.5f, -3.5f, CoordenadasFICCT.PisoP3 + 0.4f));
+        CableSuelto.Crear(CoordenadasFICCT.B(-19f, -9f, CoordenadasFICCT.PisoP3 + 0.4f));
+        // La onda vuelca casilleros que quedan tapando algunas puertas.
+        int casilleros = CasillerosBloqueo.Colocar(Random.Range(4, 7), jugador.position);
+        Debug.Log($"DirectorHistoriaFICCT: {casilleros} casilleros tapan puertas.");
         RomperVentanasCerca(centroLab, 22f);
         if (Vector3.Distance(jugador.position, centroLab) < 30f) RomperVentanasCerca(jugador.position, 9f);
         if (eventos != null)
@@ -476,8 +484,7 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         if (SistemaFuego.EncenderCerca(CoordenadasFICCT.B(-16f, 0f, p4 + 0.5f), 6f, 3) == 0)
             CrearFuego(CoordenadasFICCT.B(-16f, 0f, p4), false, 1.4f);
         CrearFuego(CoordenadasFICCT.B(-16f, 0f, p4), true, 2.2f);
-        CrearHumo(0f, 0f, p4, 56f, 98f, 6f);
-        CrearHumo(0f, 0f, p3, 56f, 98f, 5f);
+        SoltarHumo(-16f, 0f, p4, 5f, 0.6f);
         Aviso("El fuego subió al 4.º piso. ¡El humo baja por los pasillos: agáchate [Ctrl/C]!", TipoIndicacion.PeligroCritico);
         fuenteFx.PlayOneShot(SonidosSintetizados.Crujido(), 0.7f);
 
@@ -500,9 +507,27 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         Vector3 tablero2 = CoordenadasFICCT.B(-5f, -19.4f, p2 + 1.2f);
         for (int k = 0; k < 4; k++) CrearDestello(tablero2 + Random.insideUnitSphere * 0.4f, new Color(0.6f, 0.75f, 1f), 8f, 6f, 0.15f);
         if (SistemaFuego.EncenderCerca(tablero2, 4f, 2) == 0) CrearFuego(CoordenadasFICCT.B(-5.5f, -18f, p2), false, 1.1f);
+        CableSuelto.Crear(tablero2 + CoordenadasFICCT.Direccion(0.6f, 0.6f, 0f) * 0.8f);
         CrearFuego(CoordenadasFICCT.B(-12f, -5f, p2), true, 2f);
-        CrearHumo(0f, 0f, p2, 56f, 98f, 4f);
+        SoltarHumo(-8f, -12f, p2, 4f, 0.5f);
         Aviso("El fuego se propaga al 2.º piso.", TipoIndicacion.Advertencia);
+
+        // Las escaleras dañadas por el calor ceden: siempre queda un camino, pero hay que encontrarlo.
+        yield return Esperar(10f);
+        bool principalArriba = Random.value < 0.5f;
+        Vector3 hueco1 = principalArriba ? ColapsoEscalera.Principal(4) : ColapsoEscalera.Emergencia(4);
+        fuenteFx.PlayOneShot(SonidosSintetizados.Explosion(2f), 0.6f);
+        controlador.AplicarSacudida(5f, 1.2f);
+        Aviso(principalArriba
+            ? "¡Se DESPLOMÓ el tramo de la escalera PRINCIPAL entre el 4.º y el 3.er piso! Desde el 4.º baja por la de EMERGENCIA."
+            : "¡Se DESPLOMÓ el tramo de la escalera de EMERGENCIA entre el 4.º y el 3.er piso! Desde el 4.º baja por la PRINCIPAL.",
+            TipoIndicacion.PeligroCritico);
+        yield return Esperar(22f);
+        Vector3 hueco2 = ColapsoEscalera.Emergencia(2);
+        fuenteFx.PlayOneShot(SonidosSintetizados.Explosion(2f), 0.6f);
+        controlador.AplicarSacudida(5f, 1.2f);
+        Aviso("¡Cayó la escalera de EMERGENCIA entre el 2.º y el 1.er piso! En el 2.º cruza el pasillo hasta la escalera PRINCIPAL.",
+            TipoIndicacion.PeligroCritico);
 
         yield return Esperar(40f);
         // El vestíbulo de la entrada principal arde: queda la salida de emergencia del este.
@@ -924,6 +949,13 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         FiguraPersona.VestirNPC(go, id);
         go.AddComponent<InventarioPersona>().GenerarAlAzar(rol.StartsWith("Docente"));
         go.AddComponent<CaidaNPC>();
+
+        // Cada persona aguanta distinto corriendo.
+        SistemaEstamina est = go.GetComponent<SistemaEstamina>();
+        if (est == null) est = go.AddComponent<SistemaEstamina>();
+        est.AplicarResistencia(id.Resistencia);
+        MotorMovimientoNavMesh motorNpc = go.GetComponent<MotorMovimientoNavMesh>();
+        if (motorNpc != null) motorNpc.AsignarEstamina(est);
         ultimoCreado = go;
         return 1;
     }
@@ -972,16 +1004,16 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         return fuego;
     }
 
-    void CrearHumo(float bx, float by, float bzPiso, float tamX, float tamY, float danoPorSegundo)
+    /// <summary>Suelta humo de golpe alrededor de un punto (lo propaga <see cref="SistemaHumo"/>).</summary>
+    void SoltarHumo(float bx, float by, float bzPiso, float radio, float cantidad)
     {
-        GameObject go = new GameObject("ZonaHumo_Historia");
-        go.transform.position = CoordenadasFICCT.B(bx, by, bzPiso + 2.2f);
-        BoxCollider box = go.AddComponent<BoxCollider>();
-        box.isTrigger = true;
-        box.size = CoordenadasFICCT.Tamano(tamX, tamY, 4.4f);
-        ZonaHumo zona = go.AddComponent<ZonaHumo>();
-        zona.Configurar(danoPorSegundo, false, true);
-        zona.ActivarZonaHumo();
+        SistemaHumo humo = SistemaHumo.Instancia;
+        for (float dx = -radio; dx <= radio; dx += 2f)
+            for (float dy = -radio; dy <= radio; dy += 2f)
+            {
+                if (dx * dx + dy * dy > radio * radio) continue;
+                humo.Agregar(CoordenadasFICCT.B(bx + dx, by + dy, bzPiso + 1f), cantidad);
+            }
     }
 
     void RomperVentanasCerca(Vector3 centro, float radio)
@@ -1175,14 +1207,16 @@ public class DirectorHistoriaFICCT : MonoBehaviour
             GUI.color = Color.white;
         }
 
-        DibujarPanelObjetivo();
-        DibujarMarcador();
+        if (HUDSupervivencia.PanelAbierto) DibujarPanelObjetivo();
+        // El marcador (punto amarillo con los metros) se ve siempre, salvo en la cámara de muertes / resultados
+        if (!EstiloHUD.Oculto) DibujarMarcador();
 
-        if (!string.IsNullOrEmpty(subtitulo) && Time.time < subtituloHasta)
+        // Diálogos: solo el texto, como subtítulos de película
+        if (!string.IsNullOrEmpty(subtitulo) && Time.time < subtituloHasta && !EstiloHUD.Oculto)
         {
-            Rect r = new Rect(EscalaUI.Ancho * 0.15f, EscalaUI.Alto - 190f, EscalaUI.Ancho * 0.7f, 60f);
-            GUI.color = new Color(0f, 0f, 0f, 0.55f);
-            GUI.DrawTexture(r, texturaFondo);
+            Rect r = new Rect(EscalaUI.Ancho * 0.15f, EscalaUI.Alto - 150f, EscalaUI.Ancho * 0.7f, 60f);
+            GUI.color = new Color(0f, 0f, 0f, 0.8f);
+            GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), subtitulo, estiloSub);
             GUI.color = Color.white;
             GUI.Label(r, subtitulo, estiloSub);
         }
@@ -1215,7 +1249,7 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         }
         GUI.Label(new Rect(0, EscalaUI.Alto - 120f, EscalaUI.Ancho, 40f), estado, estiloTitulo);
         GUI.Label(new Rect(0, EscalaUI.Alto - 60f, EscalaUI.Ancho, 40f),
-            "Durante el juego pulsa F1 para ver todos los controles",
+            "TAB: objetivo, misiones y controles",
             estiloPequeno);
     }
 
@@ -1228,10 +1262,10 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         switch (fase)
         {
             case Fase.Llegada:
-                int minutos = 50 + Mathf.FloorToInt((Time.time - tiempoInicioLlegada) / 30f);
+                float ahora = Mathf.Min(HoraDelDia.Hora + 0.05f + (Time.time - tiempoInicioLlegada) / 1800f, HoraExamen - 1f / 60f);
                 titulo = "OBJETIVO";
-                cuerpo = "Llega al <b>Aula Norte 2</b> del <b>4.º piso</b>.\nExamen de Sistemas Operativos a las 19:00.";
-                pie = $"18:{Mathf.Min(minutos, 59):00}   ·   Piso {piso} de 4";
+                cuerpo = $"Llega al <b>Aula Norte 2</b> del <b>4.º piso</b>.\nExamen de Sistemas Operativos a las {Reloj(HoraExamen)}.";
+                pie = $"{Reloj(ahora)}   ·   Piso {piso} de 4";
                 acento = EstiloHUD.Resistencia;
                 break;
             case Fase.EnAula:
@@ -1253,15 +1287,15 @@ public class DirectorHistoriaFICCT : MonoBehaviour
                 break;
         }
 
-        Rect r = new Rect(14f, 14f, 380f, 118f);
-        EstiloHUD.Panel(r, EstiloHUD.Fondo);
-        EstiloHUD.Panel(new Rect(r.x, r.y, 6f, r.height), acento);
-        EstiloHUD.Etiqueta(new Rect(r.x + 18f, r.y + 8f, 340f, 22f), titulo, EstiloHUD.Estilo(13, FontStyle.Bold), acento);
-        GUIStyle s = EstiloHUD.Estilo(15);
+        // Sin cajas ni fondos: solo texto blanco con sombra
+        Rect r = new Rect(26f, 26f, 420f, 118f);
+        acento.a = 1f;
+        EstiloHUD.Etiqueta(new Rect(r.x + 14f, r.y, 400f, 22f), titulo, EstiloHUD.Estilo(12, FontStyle.Bold), new Color(1f, 0.77f, 0.35f));
+        GUIStyle s = EstiloHUD.Estilo(17);
         s.wordWrap = true;
-        EstiloHUD.Etiqueta(new Rect(r.x + 18f, r.y + 32f, 350f, 48f), cuerpo, s, EstiloHUD.Texto);
+        EstiloHUD.Etiqueta(new Rect(r.x + 14f, r.y + 24f, 400f, 52f), cuerpo, s, Color.white);
         s.wordWrap = false;
-        EstiloHUD.Etiqueta(new Rect(r.x + 18f, r.y + 86f, 350f, 22f), pie, EstiloHUD.Estilo(14), EstiloHUD.TextoTenue);
+        EstiloHUD.Etiqueta(new Rect(r.x + 14f, r.y + 80f, 400f, 22f), pie, EstiloHUD.Estilo(14), new Color(0.82f, 0.83f, 0.84f));
     }
 
     void DibujarMarcador()

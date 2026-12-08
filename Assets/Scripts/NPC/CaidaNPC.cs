@@ -90,7 +90,8 @@ public class CaidaNPC : MonoBehaviour
         alturaInicio = transform.position.y;
         if (caida > CaidaSegura && npc.Salud != null)
         {
-            npc.Salud.RecibirDano(new InfoDano((caida - CaidaSegura) * DanoPorMetro, TipoDano.Caida, null, true));
+            float dano = Caidas.Dano(caida, (caida - CaidaSegura) * DanoPorMetro, npc.Salud.VidaActual);
+            if (dano > 0f) npc.Salud.RecibirDano(new InfoDano(dano, TipoDano.Caida, null, true) { AlturaCaida = caida });
         }
     }
 

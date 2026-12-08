@@ -1,0 +1,4 @@
+Modelos y texturas de Poly Haven (https://polyhaven.com), licencia CC0 (dominio público).
+Modelos: covered_car, fire_hydrant, jacaranda_tree (simplificado), modular_street_seating, potted_plant_02,
+potted_plant_04, shrub_02, signal_flashlight, street_lamp_01.
+Texturas: leafy_grass, asphalt_02, concrete_pavement, brick_pavement_02, concrete_tile_facade.

@@ -6257,6 +6257,22 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -5871573604377862884, guid: 9a3d108f830226048b0de97df3536bea, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -5871573604377862884, guid: 9a3d108f830226048b0de97df3536bea, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -5871573604377862884, guid: 9a3d108f830226048b0de97df3536bea, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -5871573604377862884, guid: 9a3d108f830226048b0de97df3536bea, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 9a3d108f830226048b0de97df3536bea, type: 3}
       propertyPath: m_Name
       value: FICCT_Edificio
@@ -6638,6 +6654,8 @@ MonoBehaviour:
   fuerzaEmpuje: 6
   sensibilidad: 0.12
   limiteVertical: 85
+  caidaSegura: 3.2
+  danoPorMetro: 19
 --- !u!143 &1985606571
 CharacterController:
   m_ObjectHideFlags: 0

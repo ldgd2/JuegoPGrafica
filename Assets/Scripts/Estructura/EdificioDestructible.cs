@@ -19,6 +19,8 @@ public class EdificioDestructible : MonoBehaviour
 
     /// <summary>Se dispara (con retardo) cuando cambia la estructura y conviene recalcular el NavMesh.</summary>
     public static event Action AlCambiarEstructura;
+    /// <summary>Algo cambió el edificio (escalera caída…): se recalcula el NavMesh.</summary>
+    public static void AvisarCambioEstructura() => AlCambiarEstructura?.Invoke();
 
     [Header("Cuadrícula de fractura (metros de mundo)")]
     [SerializeField] Vector3 tamanoCelda = new Vector3(4f, 3.2f, 4f);
@@ -180,26 +182,43 @@ public class EdificioDestructible : MonoBehaviour
         raiz.SetParent(edificio, true);
         int piezas = 0;
 
+        raizEdificio = edificio;
         foreach (var piso in pisos)
         {
             foreach (Lado lado in lados)
             {
-                // En planta baja el sur y el este ya tienen cerramiento, entrada principal y salida de emergencia.
-                if (piso.piso == 1 && (lado.nombre == "Sur" || lado.nombre == "Este")) continue;
-
-                float longitud = lado.hasta - lado.desde;
-                int vanos = Mathf.Max(1, Mathf.RoundToInt(longitud / 4f));
-                float anchoVano = longitud / vanos;
-                for (int i = 0; i < vanos; i++)
+                // Se revisa cada 0,5 m: donde no hay muro del modelo (ni puerta), se levanta fachada con ventanas.
+                // Solo quedan abiertas las dos salidas de planta baja (principal al sur, emergencia al este).
+                const float paso = 0.5f;
+                List<(float a, float b)> abiertos = new List<(float, float)>();
+                float inicio = float.NaN;
+                for (float t = lado.desde; t < lado.hasta - 0.001f; t += paso)
                 {
-                    float t0 = lado.desde + i * anchoVano;
-                    float t1 = t0 + anchoVano;
-                    float tc = (t0 + t1) * 0.5f;
-
-                    if (VanoYaCerrado(lado, tc, piso.z0)) continue;
-
-                    piezas += CrearVano(raiz, lado, t0, t1, piso.z0, piso.z1, i == 0, true);
+                    float tc = t + paso * 0.5f;
+                    bool abierto = !HayMuroPerimetral(lado, tc, piso.z0, 0.6f) && !HayMuroPerimetral(lado, tc, piso.z0, 2.0f) && !EsSalida(piso.piso, lado, tc);
+                    if (abierto && float.IsNaN(inicio)) inicio = t;
+                    if (!abierto && !float.IsNaN(inicio)) { abiertos.Add((inicio, t)); inicio = float.NaN; }
                 }
+                if (!float.IsNaN(inicio)) abiertos.Add((inicio, lado.hasta));
+
+                foreach (var (ta, tb) in abiertos)
+                {
+                    float longitud = tb - ta;
+                    if (longitud < 1.6f)
+                    {
+                        // Tramo corto: muro macizo hasta la losa
+                        piezas += CrearMacizo(raiz, lado, ta, tb, piso.z0, piso.z1);
+                        continue;
+                    }
+                    int vanos = Mathf.Max(1, Mathf.RoundToInt(longitud / 4f));
+                    float anchoVano = longitud / vanos;
+                    for (int i = 0; i < vanos; i++)
+                    {
+                        float t0 = ta + i * anchoVano;
+                        piezas += CrearVano(raiz, lado, t0, t0 + anchoVano, piso.z0, piso.z1, i == 0, true);
+                    }
+                }
+                Physics.SyncTransforms();
             }
         }
 
@@ -218,6 +237,61 @@ public class EdificioDestructible : MonoBehaviour
             }
         }
         return piezas;
+    }
+
+    Transform raizEdificio;
+
+    /// <summary>Salidas de planta baja que deben quedar abiertas.</summary>
+    static bool EsSalida(int piso, Lado lado, float t)
+    {
+        if (piso != 1) return false;
+        if (lado.nombre == "Sur" && t > 3.8f && t < 11.7f) return true;    // salida principal
+        if (lado.nombre == "Este" && t > 12.8f && t < 18.0f) return true;  // salida de emergencia
+        return false;
+    }
+
+    /// <summary>
+    /// ¿Hay un muro (o puerta) del edificio justo en el borde exterior, a esta altura? Ignora muebles, gente,
+    /// objetos sueltos y cualquier cosa que esté más de ~1 m hacia adentro.
+    /// </summary>
+    bool HayMuroPerimetral(Lado lado, float t, float z0, float h)
+    {
+        Vector3 exterior = PuntoLado(lado, t, 3f, z0 + h);
+        Vector3 dir = CoordenadasFICCT.Direccion(-lado.afuera.x, -lado.afuera.y, 0f);
+        foreach (RaycastHit hit in Physics.RaycastAll(exterior, dir, 4.1f * escalaMundo, ~0, QueryTriggerInteraction.Ignore))
+        {
+            Collider c = hit.collider;
+            if (c.attachedRigidbody != null && !c.attachedRigidbody.isKinematic) continue;
+            if (c is CharacterController || c.GetComponentInParent<NPCBase>() != null) continue;
+            if (raizEdificio != null && !c.transform.IsChildOf(raizEdificio)) continue;
+            string n = c.gameObject.name;
+            if (n.StartsWith("building_")) continue;   // fachada vieja: oculta y sin colisión en el juego
+            if (n.Contains("Mobiliario") || n.StartsWith("Extintor") || n.StartsWith("Luminaria") || n.StartsWith("Luz_") ||
+                n.StartsWith("Panel_") || n.StartsWith("Pulsador") || n.StartsWith("Obstaculo") || n.StartsWith("Campus")) continue;
+            if (c.GetComponent<MuebleDestructible>() != null || c.GetComponent<ObjetoLanzable>() != null) continue;
+            if (hit.distance < 2.0f * escalaMundo) continue;   // algo afuera del edificio
+            return true;
+        }
+        return false;
+    }
+
+    int CrearMacizo(Transform raiz, Lado lado, float t0, float t1, float z0, float z1)
+    {
+        int n = 0;
+        BloqueEstructural apoyo = null;
+        float z = z0;
+        while (z < z1 - 0.05f)
+        {
+            float zSig = Mathf.Min(z1, z + 3.2f);
+            if (z1 - zSig < 0.8f) zSig = z1;
+            if (!HayMuroPerimetral(lado, (t0 + t1) * 0.5f, z, (zSig - z) * 0.5f))
+            {
+                BloqueEstructural b = Caja(raiz, lado, t0, t1, z, zSig, 0.3f, 0f, matFachada, TipoBloque.Fachada, vidaFachada, apoyo);
+                if (b != null) { n++; apoyo = b; }
+            }
+            z = zSig;
+        }
+        return n;
     }
 
     bool VanoYaCerrado(Lado lado, float t, float z0)
@@ -255,8 +329,13 @@ public class EdificioDestructible : MonoBehaviour
         {
             float zSig = Mathf.Min(z1, z + 3.2f);
             if (z1 - zSig < 0.8f) zSig = z1;
-            BloqueEstructural b = Caja(raiz, lado, t0, t1, z, zSig, grosor, 0f, matFachada, TipoBloque.Fachada, vidaFachada, apoyo);
-            if (b != null) { n++; apoyo = b; }
+            float tm = (t0 + t1) * 0.5f, hm = (z + zSig) * 0.5f - z0;
+            bool yaHay = HayMuroPerimetral(lado, tm, z0, hm) && HayMuroPerimetral(lado, t0 + 0.3f, z0, hm) && HayMuroPerimetral(lado, t1 - 0.3f, z0, hm);
+            if (!yaHay)
+            {
+                BloqueEstructural b = Caja(raiz, lado, t0, t1, z, zSig, grosor, 0f, matFachada, TipoBloque.Fachada, vidaFachada, apoyo);
+                if (b != null) { n++; apoyo = b; }
+            }
             z = zSig;
         }
 
@@ -534,7 +613,8 @@ public class EdificioDestructible : MonoBehaviour
         HashSet<IDanable> golpeados = new HashSet<IDanable>();
         foreach (Collider c in Physics.OverlapSphere(centro, radio, ~0, QueryTriggerInteraction.Ignore))
         {
-            float dist = Vector3.Distance(centro, c.ClosestPoint(centro));
+            Vector3 cercano = PuntoCercano(c, centro);
+            float dist = Vector3.Distance(centro, cercano);
             float factor = Mathf.Clamp01(1f - dist / radio);
             if (factor <= 0f) continue;
 
@@ -550,7 +630,7 @@ public class EdificioDestructible : MonoBehaviour
             bool persona = d is SaludNPC || d is SaludJugador;
             float cantidad = dano * factor * (persona ? 0.2f : 1f);
             Vector3 dir = (c.bounds.center - centro).normalized;
-            d.RecibirDano(new InfoDano(cantidad, TipoDano.Derrumbe, origen, false, c.ClosestPoint(centro), dir));
+            d.RecibirDano(new InfoDano(cantidad, TipoDano.Derrumbe, origen, false, cercano, dir));
         }
 
         EfectosEstructura.Polvo(centro, 4f);
@@ -562,6 +642,13 @@ public class EdificioDestructible : MonoBehaviour
     /// Crea un trozo de escombro con física. Los grandes hieren a quien caigan encima
     /// y pueden recogerse y lanzarse (los que pesan poco).
     /// </summary>
+    /// <summary>Collider.ClosestPoint solo funciona con cajas, esferas, cápsulas y mallas convexas.</summary>
+    static Vector3 PuntoCercano(Collider c, Vector3 p)
+    {
+        if (c is BoxCollider || c is SphereCollider || c is CapsuleCollider || (c is MeshCollider mc && mc.convex)) return c.ClosestPoint(p);
+        return c.bounds.ClosestPoint(p);
+    }
+
     public static GameObject CrearEscombro(Vector3 posicion, float tamano, Color color, Material material, Vector3 velocidad, bool hiere)
     {
         while (escombros.Count >= (Instancia != null ? Instancia.maximoEscombros : 200))

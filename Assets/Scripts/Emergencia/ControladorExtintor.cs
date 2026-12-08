@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -265,10 +266,26 @@ public class ControladorExtintor : HerramientaManoBase
             capasFuego,
             QueryTriggerInteraction.Collide);
 
+        HashSet<SaludNPC> rociados = null;
         for (int i = 0; i < impactos.Length; i++)
         {
             Collider col = impactos[i].collider;
             if (col == null) continue;
+
+            // Echarle el chorro de CO₂/polvo a una persona en la cara la asfixia.
+            SaludNPC persona = col.GetComponentInParent<SaludNPC>();
+            if (persona != null)
+            {
+                if (rociados == null) rociados = new HashSet<SaludNPC>();
+                if (persona.EstaVivo && rociados.Add(persona))
+                {
+                    persona.RecibirDano(new InfoDano(24f * factorPresion * deltaTime, TipoDano.Asfixia, gameObject, true,
+                        impactos[i].point, rayo.direction));
+                    PersonaAnimada pa = PersonaAnimada.De(persona);
+                    if (pa != null && Random.value < 4f * deltaTime) pa.Toser();
+                }
+                continue;
+            }
 
             Fuego fuego = col.GetComponent<Fuego>() ?? col.GetComponentInParent<Fuego>();
             if (fuego != null && fuego.Encendido)
@@ -300,12 +317,45 @@ public class ControladorExtintor : HerramientaManoBase
         }
     }
 
+    static Material matChorro;
+
+    /// <summary>Material del chorro: polvo/CO₂ blanco (sin material las partículas salían lilas).</summary>
+    static Material MaterialChorro()
+    {
+        if (matChorro == null)
+        {
+            matChorro = new Material(FuegoVisual.MaterialHumo) { name = "Extintor_Chorro" };
+            if (matChorro.HasProperty("_BaseColor")) matChorro.SetColor("_BaseColor", Color.white);
+            if (matChorro.HasProperty("_Color")) matChorro.SetColor("_Color", Color.white);
+            if (matChorro.HasProperty("_TintColor")) matChorro.SetColor("_TintColor", Color.white);
+        }
+        return matChorro;
+    }
+
     void AsegurarVisualYParticulasEnMano(ParticleSystem particulasExternas)
     {
         if (camaraJugador == null)
         {
             return;
         }
+        AsegurarVisualYParticulasEnManoInterno(particulasExternas);
+        if (particulasChorro != null)
+        {
+            foreach (ParticleSystemRenderer pr in particulasChorro.GetComponentsInChildren<ParticleSystemRenderer>(true))
+            {
+                pr.sharedMaterial = MaterialChorro();
+                pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            ParticleSystem.MainModule m = particulasChorro.main;
+            m.startColor = new Color(0.96f, 0.97f, 1f, 0.8f);
+            ParticleSystem.SizeOverLifetimeModule sz = particulasChorro.sizeOverLifetime;
+            sz.enabled = true;
+            sz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.4f), new Keyframe(1f, 2.6f)));
+        }
+    }
+
+    void AsegurarVisualYParticulasEnManoInterno(ParticleSystem particulasExternas)
+    {
 
         if (modeloVisualMano == null)
         {

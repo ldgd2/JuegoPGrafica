@@ -549,7 +549,7 @@ public class ComandanteNPC : MonoBehaviour
         if (ctx.tipo == TipoContexto.Persona && ctx.distancia <= alcanceReclutar)
         {
             IdentidadPersona id = ctx.persona.GetComponent<IdentidadPersona>();
-            string hab = id != null ? id.TextoHabilidades() : "";
+            string hab = id != null ? (string.IsNullOrEmpty(id.Situacion) ? "" : id.Situacion + "  ·  ") + id.TextoHabilidades() + "  ·  " + id.TextoResistencia : "";
             return ctx.persona.GetComponent<AyudanteNPC>() != null
                 ? $"[G] Despedir a {ctx.persona.NombreVisible}   <size=14>({hab})</size>"
                 : $"[G] «¡{ctx.persona.NombreVisible}, ven conmigo!»   <size=14>({hab})</size>";
@@ -608,7 +608,7 @@ public class ComandanteNPC : MonoBehaviour
         }
 
         List<AyudanteNPC> grupo = AyudanteNPC.Grupo;
-        if (grupo.Count == 0) return;
+        if (grupo.Count == 0 || GestorIndicaciones.HUDExterno) return;   // el grupo se ve con [TAB]
 
         float ancho = 430f, alto = 46f + grupo.Count * 40f;
         Rect panel = new Rect(EscalaUI.Ancho - ancho - 14f, EscalaUI.Alto - alto - 56f, ancho, alto);

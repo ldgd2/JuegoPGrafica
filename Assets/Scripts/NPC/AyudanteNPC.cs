@@ -630,7 +630,7 @@ public class AyudanteNPC : MonoBehaviour
         return "";
     }
 
-    void Decir(string frase, float cooldown = 1.5f)
+    public void Decir(string frase, float cooldown = 1.5f)
     {
         if (Time.time - ultimaFrase < cooldown) return;
         ultimaFrase = Time.time;

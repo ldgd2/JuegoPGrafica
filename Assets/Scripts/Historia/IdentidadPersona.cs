@@ -40,6 +40,16 @@ public class IdentidadPersona : MonoBehaviour
     public Color ColorZapatos = new Color(0.1f, 0.08f, 0.07f);
     [Tooltip("Lleva mochila: se ve en su espalda y le permite cargar más cosas.")]
     public bool TieneMochila;
+    /// <summary>Resistencia física al correr (1 = promedio; 0,6 se cansa enseguida, 1,4 aguanta mucho).</summary>
+    public float Resistencia = 1f;
+
+    [Header("Su historia")]
+    public string Situacion;   // "Madre soltera", "Hijo único"…
+    [TextArea] public string Vida;
+    [TextArea] public string Deja;
+    public int Huerfanos;
+
+    public string TextoResistencia => Resistencia < 0.8f ? "se cansa rápido" : Resistencia > 1.2f ? "muy resistente" : "resistencia normal";
 
     public bool Tiene(Habilidad h) => (Habilidades & h) != 0;
 
@@ -96,6 +106,11 @@ public class IdentidadPersona : MonoBehaviour
         ColorPantalon = otra.ColorPantalon;
         ColorZapatos = otra.ColorZapatos;
         TieneMochila = otra.TieneMochila;
+        Resistencia = otra.Resistencia;
+        Situacion = otra.Situacion;
+        Vida = otra.Vida;
+        Deja = otra.Deja;
+        Huerfanos = otra.Huerfanos;
     }
 
     // ─────────────────────────────── Generación ───────────────────────────────
@@ -176,6 +191,13 @@ public class IdentidadPersona : MonoBehaviour
         PersonaAnimada.ElegirRopa(id, docente);
         id.TieneMochila = UnityEngine.Random.value < (docente ? 0.15f : 0.45f);
 
+        // Resistencia al correr: cada persona distinta (los mayores, en promedio, menos).
+        float rn = (UnityEngine.Random.value + UnityEngine.Random.value + UnityEngine.Random.value - 1.5f) * 2f; // ~[-3,3]
+        id.Resistencia = Mathf.Clamp(1f + rn * 0.2f - (edad > 40 ? (edad - 40) * 0.012f : 0f), 0.55f, 1.5f);
+
+        // Su vida: a quién cuida, qué estaba por hacer, a quién deja atrás.
+        HistoriasPersonas.Asignar(id);
+
         // Habilidades: 1 o 2 al azar (el docente siempre sabe primeros auxilios).
         Habilidad[] todas = { Habilidad.AbrirPuertas, Habilidad.Demolicion, Habilidad.Herramientas,
                               Habilidad.PrimerosAuxilios, Habilidad.Extincion, Habilidad.Fuerza };
@@ -205,7 +227,10 @@ public class IdentidadPersona : MonoBehaviour
             case TipoDano.Asfixia: return "Asfixia";
             case TipoDano.Fuego: return "Quemaduras";
             case TipoDano.Derrumbe: return "Aplastamiento por derrumbe";
-            case TipoDano.Contundente: return "Traumatismo";
+            case TipoDano.Contundente: return "Traumatismo craneal";
+            case TipoDano.Electrico: return "Electrocución";
+            case TipoDano.Pisoteo: return "Aplastado por la multitud";
+            case TipoDano.Infarto: return "Paro cardíaco";
             case TipoDano.Caida: return "Caída desde altura";
             default: return "Hemorragia";
         }
@@ -220,6 +245,7 @@ public class Baja
     public DateTime Nacimiento;
     public DateTime Fallecimiento;
     public string Causa;
+    public TipoDano TipoCausa;    // para recrear su muerte con la animación correcta
     public bool EsMujer;
     public Color ColorRopa, ColorPiel, ColorPelo;
     public bool ControladaPorJugador;
@@ -230,6 +256,13 @@ public class Baja
     public Vector3 Posicion;      // dónde murió (para la cámara de muertes)
     public float Orientacion;     // hacia dónde miraba (grados)
     public GameObject Cuerpo;     // su cuerpo, si sigue en la escena
+    public float AlturaCaida;     // si murió por una caída: desde cuántos metros
+    public bool MatadoPorJugador; // lo mataste tú
+    public string Arma;           // "tubo", "extintor"… (si lo mató alguien)
+    public Vector3 PosicionAtacante;
+    public Baja Asesino;          // aspecto de quien lo mató (para recrearlo)
+    public string Situacion, Vida, Deja;   // su historia
+    public int Huerfanos;
 }
 
 /// <summary>
@@ -248,7 +281,43 @@ public static class RegistroBajas
         bajas.Clear();
     }
 
+    /// <summary>Con qué lo mataste (o null si no fuiste tú).</summary>
+    public static string ArmaDe(InfoDano info)
+    {
+        GameObject o = info.Origen;
+        if (o == null || o.GetComponentInParent<SaludJugador>() == null) return null;
+        if (o.GetComponent<ControladorExtintor>() != null && info.Tipo == TipoDano.Asfixia) return "extintor";
+        if (o.GetComponent<HerramientaContundente>() != null) return "tubo";
+        return "golpe";
+    }
+
+    /// <summary>Completa la baja con lo que se sabe del último golpe: altura de la caída y si lo mató el jugador.</summary>
+    public static void Completar(Baja b, InfoDano info)
+    {
+        if (b == null) return;
+        b.AlturaCaida = info.AlturaCaida;
+        if (b.ControladaPorJugador) return;
+        string arma = ArmaDe(info);
+        if (arma == null) return;
+        SaludJugador sj = info.Origen.GetComponentInParent<SaludJugador>();
+        b.MatadoPorJugador = true;
+        b.Arma = arma;
+        b.PosicionAtacante = sj.transform.position;
+        IdentidadPersona quien = sj.GetComponent<IdentidadPersona>();
+        if (quien != null) b.Asesino = Crear(quien, TipoDano.Generico, true);
+        b.Causa = arma == "extintor" ? "Asfixia por el CO₂ del extintor — lo mataste tú"
+                : arma == "tubo" ? "Golpe en la cabeza con un tubo de acero — lo mataste tú"
+                : "Traumatismo por golpes — lo mataste tú";
+    }
+
     public static Baja Registrar(IdentidadPersona id, TipoDano causa, bool jugador)
+    {
+        Baja b = Crear(id, causa, jugador);
+        if (b != null) bajas.Add(b);
+        return b;
+    }
+
+    static Baja Crear(IdentidadPersona id, TipoDano causa, bool jugador)
     {
         if (id == null) return null;
         Baja b = new Baja
@@ -258,6 +327,7 @@ public static class RegistroBajas
             Nacimiento = id.Nacimiento,
             Fallecimiento = DateTime.Today,
             Causa = IdentidadPersona.Causa(causa),
+            TipoCausa = causa,
             EsMujer = id.EsMujer,
             ColorRopa = id.ColorRopa,
             ColorPiel = id.ColorPiel,
@@ -274,8 +344,11 @@ public static class RegistroBajas
             Posicion = id.transform.position,
             Orientacion = id.transform.eulerAngles.y,
             Cuerpo = jugador ? null : id.gameObject,
+            Situacion = id.Situacion,
+            Vida = id.Vida,
+            Deja = id.Deja,
+            Huerfanos = id.Huerfanos,
         };
-        bajas.Add(b);
         return b;
     }
 }

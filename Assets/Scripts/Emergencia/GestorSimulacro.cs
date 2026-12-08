@@ -289,6 +289,54 @@ public class GestorSimulacro : MonoBehaviour
         CerrarSimulacro(false, $"No lograste evacuar el edificio: {causaMuerte}.");
     }
 
+    /// <summary>
+    /// Saliste: los que siguen adentro no tuvieron tu suerte. Los heridos y los que estaban en shock sin ayuda mueren;
+    /// el resto, según el peligro donde quedaron (humo, fuego, piso alto) o por algo que pasó dentro (derrumbe, golpe, caída).
+    /// La cámara de muertes los muestra con la animación de su causa.
+    /// </summary>
+    void DestinoDeLosQueQuedaron()
+    {
+        if (simulacroFinalizado || !CoordenadasFICCT.Listo) return;
+        foreach (NPCBase npc in new List<NPCBase>(npcsRegistrados))
+        {
+            if (npc == null || !npc.EstaVivo || npc.EstadoActual == EstadoNPC.ASalvo) continue;
+            Vector3 pos = npc.transform.position;
+            Vector3 b = CoordenadasFICCT.ABlender(pos);
+            bool adentro = Mathf.Abs(b.x) < 29f && Mathf.Abs(b.y) < 50.5f && b.z > 0.8f;
+            if (!adentro) continue;
+
+            float humo = SistemaHumo.Instancia.Densidad(pos);
+            bool fuegoCerca = SistemaFuego.HayFuegoCerca(pos, 5f);
+            int piso = CoordenadasFICCT.PisoDeAltura(pos.y);
+            float riesgo = npc.NecesitaAyuda || npc.CuentaComoRescateEspecial
+                ? 1f
+                : Mathf.Clamp01(0.2f + humo * 0.7f + (fuegoCerca ? 0.35f : 0f) + (piso - 1) * 0.1f);
+            if (UnityEngine.Random.value > riesgo) continue;
+
+            IdentidadPersona idn = npc.GetComponent<IdentidadPersona>();
+            bool mayor = idn != null && idn.Edad >= 50;
+            TipoDano causa;
+            float r = UnityEngine.Random.value;
+            if (humo > 0.3f) causa = r < 0.85f ? TipoDano.Humo : TipoDano.Pisoteo;
+            else if (fuegoCerca) causa = r < 0.8f ? TipoDano.Fuego : TipoDano.Electrico;
+            else if (npc is NPCAtrapadoHerido) causa = r < 0.5f ? TipoDano.Generico : TipoDano.Humo;
+            else if (mayor && r < 0.35f) causa = TipoDano.Infarto;
+            else
+            {
+                r = UnityEngine.Random.value;
+                causa = r < 0.26f ? TipoDano.Humo : r < 0.40f ? TipoDano.Derrumbe : r < 0.48f ? TipoDano.Contundente
+                      : r < 0.60f ? TipoDano.Fuego : r < 0.72f ? TipoDano.Caida : r < 0.84f ? TipoDano.Pisoteo
+                      : r < 0.92f ? TipoDano.Electrico : TipoDano.Infarto;
+            }
+            // Las caídas fueron por el hueco de una escalera o un piso que cedió: solo desde el 2.º piso hacia arriba
+            // y desde una altura considerable. En planta baja nadie muere "por caída".
+            if (causa == TipoDano.Caida && piso < 2) causa = TipoDano.Derrumbe;
+            float altura = causa == TipoDano.Caida ? UnityEngine.Random.Range(Caidas.AlturaMortal + 1f, Caidas.AlturaMortal + 3.5f * (piso - 1)) : 0f;
+            SaludNPC salud = npc.GetComponent<SaludNPC>();
+            if (salud != null && salud.EstaVivo) salud.RecibirDano(new InfoDano(99999f, causa, null, true) { AlturaCaida = altura });
+        }
+    }
+
     void MarcarSeguidoresCercanosASalvo()
     {
         ControladorPrimeraPersona jugador = FindAnyObjectByType<ControladorPrimeraPersona>();
@@ -312,6 +360,7 @@ public class GestorSimulacro : MonoBehaviour
 
     void CerrarSimulacro(bool exito, string motivo)
     {
+        DestinoDeLosQueQuedaron();
         simulacroFinalizado = true;
 
         ControladorPrimeraPersona jugador = FindAnyObjectByType<ControladorPrimeraPersona>();

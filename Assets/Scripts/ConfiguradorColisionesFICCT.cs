@@ -55,7 +55,7 @@ public class ConfiguradorColisionesFICCT : MonoBehaviour
         {
             foreach (Collider c in GetComponents<Collider>())
             {
-                if (Application.isPlaying) Destroy(c); else DestroyImmediate(c);
+                c.enabled = false; if (Application.isPlaying) Destroy(c); else DestroyImmediate(c);
             }
         }
 
@@ -89,7 +89,10 @@ public class ConfiguradorColisionesFICCT : MonoBehaviour
             {
                 foreach (Collider c in go.GetComponents<Collider>())
                 {
-                    if (Application.isPlaying) Destroy(c); else DestroyImmediate(c);
+                    // Destroy recién actúa al final del cuadro: se apaga YA para que los rayos de la fachada
+                    // nueva (mismo cuadro) no lo tomen por una pared que en el juego no existe.
+                    c.enabled = false;
+                    c.enabled = false; if (Application.isPlaying) Destroy(c); else DestroyImmediate(c);
                 }
                 Renderer rAntiguo = go.GetComponent<Renderer>();
                 if (rAntiguo != null && ocultarModeloAntiguo) rAntiguo.enabled = false;
@@ -263,7 +266,7 @@ public class ConfiguradorColisionesFICCT : MonoBehaviour
                     mc = existenteMalla;
                     continue;
                 }
-                if (Application.isPlaying) Destroy(c); else DestroyImmediate(c);
+                c.enabled = false; if (Application.isPlaying) Destroy(c); else DestroyImmediate(c);
                 colisionadoresReemplazados++;
             }
             if (mc == null)
