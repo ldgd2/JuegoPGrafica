@@ -20,6 +20,7 @@ public class PuertaAtascada : ObjetoInteractuableBase, IDanable
     bool pasoDesbloqueado;
     bool abiertaPorFuerza;
     float tiempoForcejeo;
+    float ultimoAvisoEmpujon = -10f;
     Quaternion rotOriginal;
     Quaternion rotForzada;
     NavMeshObstacle obstaculoNavMesh;
@@ -59,9 +60,30 @@ public class PuertaAtascada : ObjetoInteractuableBase, IDanable
 
         vidaCerradura = resistenciaCerradura;
         rotOriginal = bisagra.localRotation;
-        rotForzada = rotOriginal * Quaternion.Euler(0f, anguloAbiertaForzada, 0f);
+        rotForzada = Quaternion.AngleAxis(anguloAbiertaForzada, EjeVerticalLocal()) * rotOriginal;
 
         obstaculoNavMesh = GetComponent<NavMeshObstacle>();
+    }
+
+    Vector3 EjeVerticalLocal()
+    {
+        Transform padre = bisagra.parent;
+        return padre != null ? padre.InverseTransformDirection(Vector3.up).normalized : Vector3.up;
+    }
+
+    /// <summary>El jugador choca con la puerta trabada: forcejea y avisa (con cooldown).</summary>
+    public void NotificarEmpujon()
+    {
+        if (abiertaPorFuerza || pasoDesbloqueado || Time.time - ultimoAvisoEmpujon < 3f)
+        {
+            return;
+        }
+        ultimoAvisoEmpujon = Time.time;
+        tiempoForcejeo = 0.35f;
+        GestorIndicaciones.ObtenerOCrear().MostrarIndicacion(
+            "Esta puerta está TRABADA. Rómpela: arranca un tubo de la pared [Mantén E] o lánzale objetos pesados [F] + [Clic Der.].",
+            TipoIndicacion.Advertencia,
+            4f);
     }
 
     public void VincularVidrio(VidrioPuertaAtascada vidrio)
@@ -85,7 +107,7 @@ public class PuertaAtascada : ObjetoInteractuableBase, IDanable
         {
             tiempoForcejeo -= Time.deltaTime;
             float sacudida = Mathf.Sin(Time.time * 55f) * 3.2f * Mathf.Clamp01(tiempoForcejeo * 4f);
-            bisagra.localRotation = rotOriginal * Quaternion.Euler(0f, sacudida, 0f);
+            bisagra.localRotation = Quaternion.AngleAxis(sacudida, EjeVerticalLocal()) * rotOriginal;
         }
         else
         {
@@ -200,6 +222,44 @@ public class PuertaAtascada : ObjetoInteractuableBase, IDanable
     }
 
     public void Prender(float duracion = -1f, float danoQuemaduraPorSegundo = -1f) { }
+
+    /// <summary>
+    /// Varias personas empujan/forcejean la puerta a la vez (órdenes a NPCs ayudantes).
+    /// Devuelve true cuando la puerta cede.
+    /// </summary>
+    public bool AplicarFuerzaGrupal(float cantidad)
+    {
+        if (abiertaPorFuerza)
+        {
+            return true;
+        }
+
+        tiempoForcejeo = 0.25f;
+        vidaCerradura -= cantidad;
+        if (vidaCerradura > 0f)
+        {
+            return false;
+        }
+
+        vidaCerradura = 0f;
+        abiertaPorFuerza = true;
+        pasoDesbloqueado = true;
+        if (obstaculoNavMesh != null)
+        {
+            obstaculoNavMesh.enabled = false;
+        }
+        if (colisionadorHojaCompleta != null)
+        {
+            colisionadorHojaCompleta.enabled = false;
+        }
+        GestorIndicaciones.ObtenerOCrear().MostrarIndicacion(
+            "¡Entre todos forzaron la puerta trabada!",
+            TipoIndicacion.MisionCumplida,
+            3.5f);
+        return true;
+    }
+
+    public bool AbiertaPorFuerza => abiertaPorFuerza;
 }
 
 /// <summary>

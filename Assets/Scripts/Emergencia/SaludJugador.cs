@@ -185,8 +185,30 @@ public class SaludJugador : SaludBase
         }
     }
 
+    /// <summary>El jugador pasa a controlar a otra persona: vida completa y sin efectos.</summary>
+    public void Reencarnar()
+    {
+        RestablecerVida();
+        temporizadorEfectoHumo = 0f;
+        if (barraVida != null)
+        {
+            barraVida.maxValue = vidaMaxima;
+            barraVida.value = vida;
+        }
+        if (heridaAplicadaAlMotor && controlador != null)
+        {
+            controlador.QuitarModificador(modificadorHerida);
+            heridaAplicadaAlMotor = false;
+        }
+        MostrarEfectosEstado(false, false);
+    }
+
     protected override void ActualizarEnEstadoMuerto()
     {
+        if (GetComponent<SistemaRelevoJugador>() != null && GetComponent<SistemaRelevoJugador>().EnSecuencia)
+        {
+            return;
+        }
         if (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
         {
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
@@ -208,6 +230,14 @@ public class SaludJugador : SaludBase
 
         if (llamasEnVista != null) llamasEnVista.Stop();
         if (sonidoQuemadura != null) sonidoQuemadura.Stop();
+
+        // Estilo "relevo": cámara lenta con tu nombre y fechas, y luego controlas a otra persona.
+        SistemaRelevoJugador relevo = GetComponent<SistemaRelevoJugador>();
+        if (relevo != null && GestorSimulacro.Instancia != null && !GestorSimulacro.Instancia.SimulacroFinalizado)
+        {
+            relevo.AlMorirJugador(causa);
+            return;
+        }
 
         string motivo = causa == TipoDano.Humo || causa == TipoDano.Asfixia
             ? "Intoxicación por humo denso"

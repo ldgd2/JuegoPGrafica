@@ -70,6 +70,25 @@ public abstract class HerramientaManoBase : MonoBehaviour
     public abstract void ActualizarUsoActivo(bool botonPrincipalPresionado, bool botonPrincipalRecienPulsado, float deltaTime);
 
     protected virtual void DetenerUsoInmediato() { }
+
+    /// <summary>La persona deja de tener esta herramienta (ej. queda en el cuerpo de quien murió).</summary>
+    public virtual void Desposeer()
+    {
+        if (EstaActivaEnMano)
+        {
+            AlGuardarDeMano();
+        }
+        EstaPoseida = false;
+        if (modeloVisualMano != null)
+        {
+            modeloVisualMano.SetActive(false);
+        }
+        GestorHerramientasJugador gestor = GetComponent<GestorHerramientasJugador>();
+        if (gestor != null)
+        {
+            gestor.Quitar(this);
+        }
+    }
 }
 
 /// <summary>
@@ -110,6 +129,21 @@ public class GestorHerramientasJugador : MonoBehaviour
 
         int nuevoIndice = herramientas.IndexOf(herramienta);
         CambiarAHerramienta(nuevoIndice);
+    }
+
+    public void Quitar(HerramientaManoBase herramienta)
+    {
+        int idx = herramientas.IndexOf(herramienta);
+        if (idx < 0)
+        {
+            return;
+        }
+        herramientas.RemoveAt(idx);
+        indiceActivo = -1;
+        if (herramientas.Count > 0)
+        {
+            CambiarAHerramienta(0);
+        }
     }
 
     public void CambiarAHerramienta(int nuevoIndice)

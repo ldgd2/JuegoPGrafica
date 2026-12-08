@@ -33,6 +33,14 @@ public class ZonaHumo : PeligroAmbientalBase
     float nivelExpansion;
     Coroutine corrutinaExpansion;
 
+    /// <summary>Configura una zona de humo creada por código.</summary>
+    public void Configurar(float danoPorSegundo, bool expandir, bool activarConEmergencia = true)
+    {
+        danoHumoPorSegundo = danoPorSegundo;
+        expandirConTiempo = expandir;
+        activarAlIniciarEmergencia = activarConEmergencia;
+    }
+
     void Awake()
     {
         escalaBase = transform.localScale;

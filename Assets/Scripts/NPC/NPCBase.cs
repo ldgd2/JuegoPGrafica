@@ -68,6 +68,56 @@ public abstract class NPCBase : MonoBehaviour
     /// <summary>Indica si fue asistido directamente por el jugador.</summary>
     public bool FueGuiadoPorJugador { get; protected set; }
 
+    /// <summary>Mientras es true, el NPC obedece órdenes del jugador (<see cref="AyudanteNPC"/>) y no su IA propia.</summary>
+    public bool BajoOrdenes { get; set; }
+
+    public Transform PuntoEncuentro { get { ResolverPuntoEncuentroSiFalta(); return puntoEncuentro; } }
+    public string NombreVisible
+    {
+        get
+        {
+            IdentidadPersona id = GetComponent<IdentidadPersona>();
+            return id != null && !string.IsNullOrEmpty(id.Nombre) ? id.Nombre : gameObject.name.Replace('_', ' ');
+        }
+    }
+
+    /// <summary>A quién sigue (jugador o compañero) cuando está en estado SiguiendoJugador.</summary>
+    public Transform Guia => objetivoJugador;
+    public bool EstaVivo => salud != null && salud.EstaVivo && EstadoActual != EstadoNPC.Incapacitado;
+
+    /// <summary>True si es una persona que no puede salir sola (herida/atrapada o en shock) y aún espera ayuda.</summary>
+    public virtual bool NecesitaAyuda => false;
+
+    /// <summary>Alguien (el jugador o un compañero) lo auxilia: desde ahora sigue a 'guia'.</summary>
+    public virtual bool AuxiliarPor(Transform guia)
+    {
+        return false;
+    }
+
+    /// <summary>Hace que siga a otra persona (ej. si su guía murió, vuelve a seguir al jugador).</summary>
+    public void CambiarGuia(Transform guia)
+    {
+        if (EstadoActual == EstadoNPC.SiguiendoJugador)
+        {
+            objetivoJugador = guia;
+        }
+    }
+
+    /// <summary>Retoma la evacuación por su cuenta (ej. al dejar de recibir órdenes).</summary>
+    public void EvacuarPorSuCuenta(bool corriendo = true)
+    {
+        BajoOrdenes = false;
+        alarmaRecibida = true;
+        if (EstadoActual == EstadoNPC.ASalvo || EstadoActual == EstadoNPC.Incapacitado) return;
+        EstadoActual = EstadoNPC.Evacuando;
+        DirigirseASalidaOPatio(corriendo);
+    }
+
+    public void IrAlPuntoEncuentro(bool corriendo)
+    {
+        DirigirseASalidaOPatio(corriendo);
+    }
+
     Vector2 dispersionPatio;
 
     protected virtual void Awake()
@@ -139,7 +189,7 @@ public abstract class NPCBase : MonoBehaviour
 
     protected virtual void Update()
     {
-        if (EstadoActual == EstadoNPC.Incapacitado || EstadoActual == EstadoNPC.ASalvo)
+        if (EstadoActual == EstadoNPC.Incapacitado || EstadoActual == EstadoNPC.ASalvo || BajoOrdenes)
         {
             return;
         }
@@ -249,6 +299,13 @@ public abstract class NPCBase : MonoBehaviour
         {
             puntoEncuentro = zona.transform;
         }
+    }
+
+    /// <summary>Radio en el que deambula antes de la alarma (ej. alumnos dentro de su aula).</summary>
+    public void ConfigurarRutina(float radio, Vector2 esperaEnPunto)
+    {
+        radioDeambulacionAutomatica = Mathf.Max(0.5f, radio);
+        rangoEsperaEnAula = esperaEnPunto;
     }
 
     public void AsignarConfiguracion(Transform nuevoPuntoEncuentro, Transform[] nuevasRutasRutina = null, Transform[] nuevasSalidas = null)

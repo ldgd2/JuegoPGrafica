@@ -29,6 +29,20 @@ public abstract class ElementoDestructibleBase : SaludBase, IInteractuable
         posLocalOriginal = transform.localPosition;
     }
 
+    /// <summary>
+    /// Configura el elemento cuando se crea por código (AddComponent no llama a Reset()).
+    /// </summary>
+    public void ConfigurarDestructible(string nombre, float vida, Color color, Vector3 tamanoFrag, int fragmentos)
+    {
+        nombreElemento = nombre;
+        vidaMaxima = Mathf.Max(1f, vida);
+        this.vida = vidaMaxima;
+        colorFragmento = color;
+        tamanoFragmento = tamanoFrag;
+        cantidadFragmentos = fragmentos;
+        posLocalOriginal = transform.localPosition;
+    }
+
     protected override void Update()
     {
         base.Update();

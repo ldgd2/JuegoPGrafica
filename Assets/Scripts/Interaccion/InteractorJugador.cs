@@ -123,13 +123,16 @@ public class InteractorJugador : MonoBehaviour
             return null;
         }
 
-        IInteractuable directo = col.GetComponent<IInteractuable>();
-        if (directo != null)
+        // Si hay varios (ej. un NPC muerto con su cuerpo saqueable), se prefiere el que sí se puede usar.
+        IInteractuable[] candidatos = col.GetComponentsInParent<IInteractuable>();
+        IInteractuable primero = null;
+        foreach (IInteractuable c in candidatos)
         {
-            return directo;
+            if (c == null) continue;
+            if (primero == null) primero = c;
+            if (c.PuedeInteractuar(this)) return c;
         }
-
-        return col.GetComponentInParent<IInteractuable>();
+        return primero;
     }
 
     bool FuePulsadaInteraccion()

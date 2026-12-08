@@ -21,6 +21,12 @@ public class GestorEmergencia : MonoBehaviour
 
     public bool EmergenciaIniciada { get; private set; }
 
+    /// <summary>
+    /// Si es true (lo activa el modo historia), la emergencia no arranca sola por temporizador:
+    /// la dispara el DirectorHistoriaFICCT en el momento de la catástrofe o un pulsador manual.
+    /// </summary>
+    public static bool SuprimirInicioAutomatico { get; set; }
+
     void Awake()
     {
         Instancia = this;
@@ -40,7 +46,7 @@ public class GestorEmergencia : MonoBehaviour
 
     void Start()
     {
-        if (iniciarAutomaticamenteConTemporizador && segundosAntesDeEmpezar >= 0f)
+        if (!SuprimirInicioAutomatico && iniciarAutomaticamenteConTemporizador && segundosAntesDeEmpezar >= 0f)
         {
             Invoke(nameof(IniciarEmergencia), segundosAntesDeEmpezar);
         }

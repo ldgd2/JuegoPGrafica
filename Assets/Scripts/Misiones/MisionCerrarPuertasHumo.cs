@@ -20,6 +20,9 @@ public class PuertaCortafuego : ObjetoInteractuableBase
     bool estaAbierta;
     bool yaContabilizadaEnMision;
     Quaternion rotacionObjetivo;
+    Quaternion rotacionBase;
+    bool rotacionBaseCapturada;
+    float signoGiro = 1f;
 
     public bool EstaAbierta => estaAbierta;
     public bool EstaCerrada => !estaAbierta;
@@ -37,6 +40,7 @@ public class PuertaCortafuego : ObjetoInteractuableBase
         {
             bisagra = transform;
         }
+        CapturarRotacionBase();
 
         estaAbierta = abiertaInicialmente;
         ActualizarRotacionObjetivo(inmediato: true);
@@ -48,6 +52,7 @@ public class PuertaCortafuego : ObjetoInteractuableBase
         {
             bisagra = transform;
         }
+        CapturarRotacionBase();
         abiertaInicialmente = abiertaAlInicio;
         anguloAbierta = angAbierta;
         anguloCerrada = angCerrada;
@@ -94,10 +99,53 @@ public class PuertaCortafuego : ObjetoInteractuableBase
         }
     }
 
+    /// <summary>
+    /// Guarda la rotación con la que vino la puerta del modelo (Blender importa con un giro de 90° en X).
+    /// El giro de apertura se aplica SOBRE esa rotación, alrededor del eje vertical del mundo.
+    /// </summary>
+    void CapturarRotacionBase()
+    {
+        if (rotacionBaseCapturada || bisagra == null) return;
+        rotacionBase = bisagra.localRotation;
+        rotacionBaseCapturada = true;
+    }
+
+    Vector3 EjeVerticalLocal()
+    {
+        Transform padre = bisagra.parent;
+        return padre != null ? padre.InverseTransformDirection(Vector3.up).normalized : Vector3.up;
+    }
+
+    /// <summary>
+    /// Abre la puerta cuando el jugador la empuja al caminar, girando hacia el lado contrario a él.
+    /// </summary>
+    public bool AbrirPorEmpuje(Vector3 posicionEmpujador)
+    {
+        if (estaAbierta || bisagra == null)
+        {
+            return false;
+        }
+
+        // Elige el sentido de giro que aleja la hoja de quien empuja.
+        Renderer r = GetComponentInChildren<Renderer>();
+        Vector3 centroHoja = r != null ? r.bounds.center : bisagra.position;
+        Vector3 brazo = centroHoja - bisagra.position;
+        brazo.y = 0f;
+        Vector3 haciaEmpujador = posicionEmpujador - centroHoja;
+        haciaEmpujador.y = 0f;
+        Vector3 conGiroPositivo = Quaternion.AngleAxis(anguloAbierta, Vector3.up) * brazo;
+        signoGiro = Vector3.Dot(conGiroPositivo - brazo, haciaEmpujador) > 0f ? -1f : 1f;
+
+        estaAbierta = true;
+        ActualizarRotacionObjetivo(inmediato: false);
+        return true;
+    }
+
     void ActualizarRotacionObjetivo(bool inmediato)
     {
-        float angulo = estaAbierta ? anguloAbierta : anguloCerrada;
-        rotacionObjetivo = Quaternion.Euler(0f, angulo, 0f);
+        CapturarRotacionBase();
+        float angulo = estaAbierta ? anguloAbierta * signoGiro : anguloCerrada;
+        rotacionObjetivo = Quaternion.AngleAxis(angulo, EjeVerticalLocal()) * rotacionBase;
         if (inmediato && bisagra != null)
         {
             bisagra.localRotation = rotacionObjetivo;

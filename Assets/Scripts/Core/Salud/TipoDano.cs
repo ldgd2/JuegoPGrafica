@@ -10,7 +10,8 @@ public enum TipoDano
     Humo,
     Derrumbe,
     Asfixia,
-    Contundente
+    Contundente,
+    Caida
 }
 
 /// <summary>

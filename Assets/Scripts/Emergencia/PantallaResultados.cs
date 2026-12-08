@@ -22,6 +22,7 @@ public class PantallaResultados : MonoBehaviour
     [SerializeField] Button botonReiniciar;
 
     bool visible;
+    bool memorialConstruido;
     Font fuenteBase;
 
     public static PantallaResultados ObtenerOCrear()
@@ -105,7 +106,7 @@ public class PantallaResultados : MonoBehaviour
 
             if (datos.BajasTotales > 0)
             {
-                sb.AppendLine($"<b>Personas afectadas por fuego/humo:</b>  {datos.BajasTotales}");
+                sb.AppendLine($"<b>Fallecidos en el accidente:</b>  {datos.BajasTotales}");
             }
 
             sb.AppendLine($"<b>Misiones cumplidas:</b>  {datos.MisionesCumplidas} / {datos.TotalMisiones}");
@@ -120,6 +121,19 @@ public class PantallaResultados : MonoBehaviour
             }
 
             textoEstadisticasYMisiones.text = sb.ToString().TrimEnd();
+        }
+
+        // Memorial: fila de retratos de las víctimas con nombre y fechas.
+        if (!memorialConstruido && contenedorRaiz != null)
+        {
+            memorialConstruido = true;
+            Transform fondo = contenedorRaiz.transform.Find("FondoOscuro");
+            RectTransform tarjeta = fondo != null ? fondo.Find("TarjetaResultados") as RectTransform : null;
+            if (fondo != null)
+            {
+                Font f = fuenteBase != null ? fuenteBase : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                MemorialBajas.Construir(fondo, tarjeta, f);
+            }
         }
     }
 

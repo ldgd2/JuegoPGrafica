@@ -33,6 +33,14 @@ public abstract class MisionBase : MonoBehaviour
 
     public event Action<MisionBase> AlActualizarMision;
 
+    /// <summary>Textos de una misión creada por código (AddComponent no llama a Reset()).</summary>
+    public void ConfigurarTextos(string titulo, string descripcion, bool obligatoria)
+    {
+        tituloMision = titulo;
+        descripcionMision = descripcion;
+        esObligatoriaParaExito = obligatoria;
+    }
+
     protected virtual void Start()
     {
         if (GestorSimulacro.Instancia != null)

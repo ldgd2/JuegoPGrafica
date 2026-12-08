@@ -69,6 +69,13 @@ public class GestorSimulacro : MonoBehaviour
         }
     }
 
+    public void ConfigurarTiempoLimite(float segundos)
+    {
+        tiempoLimiteSegundos = Mathf.Max(0f, segundos);
+    }
+
+    public float TiempoLimiteSegundos => tiempoLimiteSegundos;
+
     public static GestorSimulacro ObtenerOCrear()
     {
         if (Instancia != null)
@@ -195,6 +202,13 @@ public class GestorSimulacro : MonoBehaviour
                 misionSalvar.RegistrarPersonaRescatada();
             }
         }
+    }
+
+    /// <summary>La persona pasa a ser controlada por el jugador: deja de contarse como NPC.</summary>
+    public void QuitarNPC(NPCBase npc)
+    {
+        npcsRegistrados.Remove(npc);
+        npcsEvacuados.Remove(npc);
     }
 
     public void RegistrarBajaNPC(NPCBase npc)
@@ -333,7 +347,7 @@ public class GestorSimulacro : MonoBehaviour
             MetaPersonasEspeciales = MetaPersonasASalvar,
             TotalPersonasEvacuadas = PersonasEvacuadasTotal,
             TotalPersonasEdificio = TotalPersonasRegistradas,
-            BajasTotales = BajasNPC,
+            BajasTotales = Mathf.Max(BajasNPC, RegistroBajas.Cantidad),
             MisionesCumplidas = cumplidas,
             TotalMisiones = misiones.Count,
             DetalleMisiones = detalle

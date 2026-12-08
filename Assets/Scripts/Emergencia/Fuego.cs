@@ -48,6 +48,33 @@ public class Fuego : PeligroAmbientalBase
 
     public event Action<Fuego> AlApagarseFuego;
 
+    /// <summary>
+    /// Configura un fuego creado por código: categoría (apagable o no) y escala base.
+    /// </summary>
+    public void ConfigurarCategoria(CategoriaTamanoFuego categoria, float escala, float segundosCrecer = 35f)
+    {
+        categoriaFuego = categoria;
+        escalaInicial = Vector3.one * Mathf.Max(0.2f, escala);
+        transform.localScale = escalaInicial;
+        segundosParaCrecerAlMaximo = segundosCrecer;
+        if (categoria == CategoriaTamanoFuego.GrandeInapagable)
+        {
+            resistenciaExtincion = 9999f;
+        }
+        vidaFuegoActual = resistenciaExtincion;
+
+        // Que las partículas escalen con el objeto.
+        foreach (ParticleSystem ps in GetComponentsInChildren<ParticleSystem>(true))
+        {
+            ParticleSystem.MainModule main = ps.main;
+            main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+        }
+        if (luz != null)
+        {
+            luz.range *= Mathf.Max(1f, escala);
+        }
+    }
+
     protected virtual void Awake()
     {
         escalaInicial = transform.localScale;

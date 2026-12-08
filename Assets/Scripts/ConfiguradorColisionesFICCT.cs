@@ -24,6 +24,11 @@ public class ConfiguradorColisionesFICCT : MonoBehaviour
     [SerializeField] float intensidadLucesEmergencia = 3.5f;
     [SerializeField] float rangoLucesEmergencia = 14.0f;
 
+    [Header("Modelo antiguo superpuesto")]
+    [Tooltip("building_00X es un modelo viejo del edificio superpuesto al FICCT: tiene losas a 1.3 m del piso real " +
+             "que actúan como paredes invisibles (ej. en las escaleras). Se oculta y no tiene colisión.")]
+    [SerializeField] bool ocultarModeloAntiguo = true;
+
     bool ensambladoEnEjecucion;
 
     void Awake()
@@ -45,6 +50,15 @@ public class ConfiguradorColisionesFICCT : MonoBehaviour
     {
         ensambladoEnEjecucion = true;
 
+        // La raíz del modelo no tiene malla: un collider ahí solo estorba.
+        if (GetComponent<MeshFilter>() == null)
+        {
+            foreach (Collider c in GetComponents<Collider>())
+            {
+                if (Application.isPlaying) Destroy(c); else DestroyImmediate(c);
+            }
+        }
+
         MeshFilter[] mallas = GetComponentsInChildren<MeshFilter>(includeInactive: true);
         List<Light> lucesNormalesCreadas = new List<Light>();
         List<Light> lucesEmergenciaCreadas = new List<Light>();
@@ -57,6 +71,7 @@ public class ConfiguradorColisionesFICCT : MonoBehaviour
         float[] nivelesCombustibleVariados = { 1.00f, 0.70f, 0.85f, 0.55f, 0.90f, 0.40f, 0.75f, 0.35f, 1.00f };
         int indiceExtintor = 0;
         int indicePuertaAbrible = 0;
+        int colisionadoresReemplazados = 0;
 
         for (int i = 0; i < mallas.Length; i++)
         {
@@ -68,6 +83,21 @@ public class ConfiguradorColisionesFICCT : MonoBehaviour
 
             GameObject go = mf.gameObject;
             string n = go.name;
+
+            // 0. MODELO ANTIGUO SUPERPUESTO (building_004): sin colisión y oculto.
+            if (n.StartsWith("building_"))
+            {
+                foreach (Collider c in go.GetComponents<Collider>())
+                {
+                    if (Application.isPlaying) Destroy(c); else DestroyImmediate(c);
+                }
+                Renderer rAntiguo = go.GetComponent<Renderer>();
+                if (rAntiguo != null && ocultarModeloAntiguo) rAntiguo.enabled = false;
+                continue;
+            }
+
+            // BoxColliders de 1x1x1 por defecto agregados a mano: no coinciden con la malla, se descartan.
+            QuitarBoxColliderPorDefecto(go);
 
             // 1. LUMINARIAS NORMALES POR PISO
             if (n.StartsWith("Luminaria_Normal_"))
@@ -223,11 +253,30 @@ public class ConfiguradorColisionesFICCT : MonoBehaviour
             }
 
             // 12. ESTRUCTURA ESTÁTICA (PISOS, MUROS, ESCALERAS, MOBILIARIO, PATIO)
-            if (go.GetComponent<Collider>() == null)
+            // Los BoxCollider/Capsule agregados a mano envuelven TODO el objeto (ej. el muro perimetral
+            // se vuelve una caja de 94×152×3.2 m que tapa el patio). La estructura usa siempre su malla exacta.
+            MeshCollider mc = null;
+            foreach (Collider c in go.GetComponents<Collider>())
             {
-                MeshCollider mc = go.AddComponent<MeshCollider>();
-                mc.sharedMesh = mf.sharedMesh;
+                if (c is MeshCollider existenteMalla && !existenteMalla.convex && mc == null)
+                {
+                    mc = existenteMalla;
+                    continue;
+                }
+                if (Application.isPlaying) Destroy(c); else DestroyImmediate(c);
+                colisionadoresReemplazados++;
             }
+            if (mc == null)
+            {
+                mc = go.AddComponent<MeshCollider>();
+            }
+            mc.convex = false;
+            mc.sharedMesh = mf.sharedMesh;
+        }
+
+        if (colisionadoresReemplazados > 0)
+        {
+            Debug.Log($"FICCT: se reemplazaron {colisionadoresReemplazados} colliders agregados a mano por MeshColliders exactos.");
         }
 
         // Vincula cada PuertaAtascada con su respectivo VidrioPuertaAtascada
@@ -258,9 +307,36 @@ public class ConfiguradorColisionesFICCT : MonoBehaviour
                   $"{indicePuertaAbrible} puertas abribles, {puertasAtascadas.Count} puertas atascadas con vidrio, {indiceExtintor} extintores.");
     }
 
+    bool TieneColliderValido(GameObject go)
+    {
+        foreach (Collider c in go.GetComponents<Collider>())
+        {
+            if (c is BoxCollider b && b.size == Vector3.one && b.center == Vector3.zero) continue;
+            return true;
+        }
+        return false;
+    }
+
+    void QuitarBoxColliderPorDefecto(GameObject go)
+    {
+        foreach (BoxCollider box in go.GetComponents<BoxCollider>())
+        {
+            if (box.size == Vector3.one && box.center == Vector3.zero)
+            {
+                if (Application.isPlaying) Destroy(box); else DestroyImmediate(box);
+            }
+        }
+    }
+
     Collider AsegurarBoxColliderAjustado(GameObject go, Mesh malla, float margenExtra)
     {
-        Collider existente = go.GetComponent<Collider>();
+        Collider existente = null;
+        foreach (Collider c in go.GetComponents<Collider>())
+        {
+            if (c is BoxCollider bc && bc.size == Vector3.one && bc.center == Vector3.zero) continue; // descartado
+            existente = c;
+            break;
+        }
         if (existente != null && !(existente is MeshCollider))
         {
             return existente;

@@ -1,0 +1,115 @@
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+/// <summary>
+/// Arranque automático del escenario FICCT. Se ejecuta en cada carga de escena (también al reiniciar
+/// el simulacro) y garantiza, sin tocar la escena a mano, que:
+/// - El edificio FICCT_Edificio tenga colisiones, luces, puertas, vidrios, extintores, etc.
+///   (<see cref="ConfiguradorColisionesFICCT"/>).
+/// - Todas las puertas abribles se puedan derribar (<see cref="PuertaRompible"/>).
+/// - El jugador pueda agarrar y lanzar objetos (<see cref="ManipuladorObjetosFisicos"/>).
+/// - El edificio tenga eventos dinámicos de emergencia (<see cref="EventosDinamicosEmergencia"/>).
+/// - <see cref="LimiteEscenario"/> cubra el edificio completo (4 pisos + patio).
+/// </summary>
+public static class ArranqueEscenarioFICCT
+{
+    const string NombreEdificio = "FICCT_Edificio";
+    const string NombreLosaReferencia = "P1_Losa_PlantaBaja";
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void Registrar()
+    {
+        SceneManager.sceneLoaded -= AlCargarEscena;
+        SceneManager.sceneLoaded += AlCargarEscena;
+    }
+
+    static void AlCargarEscena(Scene escena, LoadSceneMode modo)
+    {
+        GameObject edificio = BuscarEdificio();
+        GestorEmergencia.SuprimirInicioAutomatico = false;
+        if (edificio == null)
+        {
+            return;
+        }
+
+        // Nueva partida: se reinicia la lista de víctimas y los nombres usados.
+        RegistroBajas.Limpiar();
+        IdentidadPersona.ReiniciarNombres();
+        Time.timeScale = 1f;
+        Time.fixedDeltaTime = 0.02f;
+
+        // 0) Conversión Blender → Unity (se calcula antes de que nada se mueva).
+        CoordenadasFICCT.Inicializar(edificio);
+
+        // 1) Colisiones y ensamblado completo del modelo (si no lo hizo ya un componente de la escena).
+        if (edificio.GetComponent<ConfiguradorColisionesFICCT>() == null)
+        {
+            edificio.AddComponent<ConfiguradorColisionesFICCT>(); // Su Awake ensambla todo.
+        }
+
+        // 1b) Edificio 100% destructible: fractura muros/losas en bloques y crea la fachada exterior.
+        if (CoordenadasFICCT.Listo && edificio.GetComponent<EdificioDestructible>() == null)
+        {
+            edificio.AddComponent<EdificioDestructible>().Inicializar(edificio);
+        }
+
+        // 1c) Escaleras seguras: barandas altas invisibles y bordes del hueco cerrados (nadie se cae al saltar).
+        if (CoordenadasFICCT.Listo && edificio.transform.Find("Barandas_Seguridad") == null)
+        {
+            int barandas = BarandasSeguridadFICCT.Construir(edificio);
+            Debug.Log($"FICCT: {barandas} barreras de seguridad en las escaleras.");
+        }
+
+        // 2) Puertas derribables a golpes o lanzando objetos.
+        foreach (PuertaCortafuego puerta in edificio.GetComponentsInChildren<PuertaCortafuego>(true))
+        {
+            if (puerta.GetComponent<PuertaRompible>() == null)
+            {
+                puerta.gameObject.AddComponent<PuertaRompible>();
+            }
+        }
+
+        // 3) Eventos dinámicos (lámparas, techo, derrumbe, ventanas, chispazos y objetos sueltos).
+        EventosDinamicosEmergencia eventos = edificio.GetComponent<EventosDinamicosEmergencia>();
+        if (eventos == null)
+        {
+            eventos = edificio.AddComponent<EventosDinamicosEmergencia>();
+        }
+
+        // 4) Jugador: agarrar/lanzar objetos.
+        ControladorPrimeraPersona jugador = Object.FindAnyObjectByType<ControladorPrimeraPersona>();
+        if (jugador != null && jugador.GetComponent<ManipuladorObjetosFisicos>() == null)
+        {
+            jugador.gameObject.AddComponent<ManipuladorObjetosFisicos>();
+        }
+        if (jugador != null && jugador.GetComponent<SistemaRelevoJugador>() == null)
+        {
+            jugador.gameObject.AddComponent<SistemaRelevoJugador>(); // muerte en cámara lenta y relevo de personaje
+        }
+        if (jugador != null && jugador.GetComponent<ComandanteNPC>() == null)
+        {
+            jugador.gameObject.AddComponent<ComandanteNPC>(); // dar órdenes a otras personas
+        }
+
+        // 5) Modo historia: llegas al parcial del 4.º piso y en medio ocurre la catástrofe.
+        if (jugador != null && CoordenadasFICCT.Listo && Object.FindAnyObjectByType<DirectorHistoriaFICCT>() == null)
+        {
+            GestorEmergencia.SuprimirInicioAutomatico = true; // la emergencia la dispara la historia
+            eventos.HabilitarDerrumbeGrande = false;         // la historia tiene su propio derrumbe
+            GameObject director = new GameObject("DirectorHistoriaFICCT");
+            director.AddComponent<DirectorHistoriaFICCT>().Inicializar(edificio);
+        }
+    }
+
+    static GameObject BuscarEdificio()
+    {
+        GameObject edificio = GameObject.Find(NombreEdificio);
+        if (edificio != null)
+        {
+            return edificio;
+        }
+
+        GameObject losa = GameObject.Find(NombreLosaReferencia);
+        return losa != null ? losa.transform.root.gameObject : null;
+    }
+}

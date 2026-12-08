@@ -159,6 +159,15 @@ public abstract class SaludBase : MonoBehaviour, IDanable
         AlMorirEntidad?.Invoke(causa);
     }
 
+    /// <summary>Vuelve a la vida con la salud completa (relevo de personaje del jugador).</summary>
+    protected void RestablecerVida()
+    {
+        muerto = false;
+        vida = vidaMaxima;
+        tiempoEnLlamas = 0f;
+        NotificarCambioVida();
+    }
+
     protected void NotificarCambioVida()
     {
         AlCambiarVida?.Invoke(vida, vidaMaxima);

@@ -17,7 +17,11 @@ public class NPCAtrapadoHerido : NPCBase, IInteractuable
     ModificadorVelocidadHerido modificadorHeridaInicial;
     Quaternion rotacionInicial;
 
+    [Tooltip("Segundos que aguanta desangrándose tras la catástrofe si nadie lo auxilia.")]
+    [SerializeField] float segundosHastaDesangrarse = 300f;
+
     public override bool CuentaComoRescateEspecial => true;
+    public override bool NecesitaAyuda => EstaVivo && EstadoActual == EstadoNPC.AtrapadoOHerido;
 
     protected override void IniciarEstadoInicial()
     {
@@ -61,6 +65,13 @@ public class NPCAtrapadoHerido : NPCBase, IInteractuable
             return;
         }
 
+        // Si nadie lo auxilia, se desangra poco a poco (puede morir si no lo rescatan a tiempo).
+        if (alarmaRecibida && EstadoActual == EstadoNPC.AtrapadoOHerido && salud != null && salud.EstaVivo)
+        {
+            float dps = salud.VidaMaxima / Mathf.Max(30f, segundosHastaDesangrarse);
+            salud.RecibirDano(new InfoDano(dps * Time.deltaTime, TipoDano.Generico, null, true));
+        }
+
         // Permite que siga al jugador incluso si fue encontrado segundos antes de sonar la alarma.
         if (EstadoActual == EstadoNPC.SiguiendoJugador)
         {
@@ -79,6 +90,25 @@ public class NPCAtrapadoHerido : NPCBase, IInteractuable
         base.Update();
     }
 
+    public override bool AuxiliarPor(Transform guia)
+    {
+        if (!NecesitaAyuda || guia == null)
+        {
+            return false;
+        }
+
+        if (cuerpo != null)
+        {
+            cuerpo.localRotation = Quaternion.identity;
+        }
+        transform.rotation = rotacionInicial;
+
+        FueGuiadoPorJugador = true;
+        objetivoJugador = guia;
+        EstadoActual = EstadoNPC.SiguiendoJugador;
+        return true;
+    }
+
     public string ObtenerTextoIndicacion(InteractorJugador interactor)
     {
         if (!PuedeInteractuar(interactor))
@@ -87,7 +117,7 @@ public class NPCAtrapadoHerido : NPCBase, IInteractuable
                 ? $"{descripcionPersona} te sigue hacia la salida"
                 : string.Empty;
         }
-        return $"[E] Auxiliar a {descripcionPersona} (hacer que te siga)";
+        return $"[E] Auxiliar a {descripcionPersona} (vida {Mathf.RoundToInt(salud.PorcentajeVida * 100f)}%, se desangra)";
     }
 
     public bool PuedeInteractuar(InteractorJugador interactor)
@@ -102,15 +132,7 @@ public class NPCAtrapadoHerido : NPCBase, IInteractuable
             return;
         }
 
-        if (cuerpo != null)
-        {
-            cuerpo.localRotation = Quaternion.identity;
-        }
-        transform.rotation = rotacionInicial;
-
-        FueGuiadoPorJugador = true;
-        objetivoJugador = interactor.transform;
-        EstadoActual = EstadoNPC.SiguiendoJugador;
+        AuxiliarPor(interactor.transform);
 
         GestorIndicaciones.ObtenerOCrear().MostrarIndicacion(
             $"Has auxiliado a {descripcionPersona}. Camina a su ritmo y llévalo al patio.",

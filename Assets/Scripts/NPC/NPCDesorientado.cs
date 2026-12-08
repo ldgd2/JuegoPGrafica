@@ -26,6 +26,26 @@ public class NPCDesorientado : NPCBase, IInteractuable
     float temporizadorConfusion;
 
     public override bool CuentaComoRescateEspecial => true;
+    public override bool NecesitaAyuda => EstaVivo && EstadoActual == EstadoNPC.Desorientado;
+
+    public override bool AuxiliarPor(Transform guia)
+    {
+        if (!NecesitaAyuda || guia == null)
+        {
+            return false;
+        }
+
+        if (modificadorShock != null)
+        {
+            motor.QuitarModificador(modificadorShock);
+            modificadorShock = null;
+        }
+
+        FueGuiadoPorJugador = true;
+        objetivoJugador = guia;
+        EstadoActual = EstadoNPC.SiguiendoJugador;
+        return true;
+    }
 
     protected override void AlSonarAlarma()
     {
@@ -97,15 +117,7 @@ public class NPCDesorientado : NPCBase, IInteractuable
             return;
         }
 
-        if (modificadorShock != null)
-        {
-            motor.QuitarModificador(modificadorShock);
-            modificadorShock = null;
-        }
-
-        FueGuiadoPorJugador = true;
-        objetivoJugador = interactor.transform;
-        EstadoActual = EstadoNPC.SiguiendoJugador;
+        AuxiliarPor(interactor.transform);
 
         GestorIndicaciones.ObtenerOCrear().MostrarIndicacion(
             $"{nombrePersona} ahora te sigue. ¡Guíalo hasta el patio de encuentro!",
