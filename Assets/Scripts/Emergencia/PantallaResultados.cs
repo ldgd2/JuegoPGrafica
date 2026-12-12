@@ -101,6 +101,9 @@ public class PantallaResultados : MonoBehaviour
 
             StringBuilder sb = new StringBuilder();
             sb.AppendLine($"<b>Tiempo de evacuación:</b>  {tiempoFormateado}");
+            sb.AppendLine($"<b>Puntuación total:</b>  <color=#ffd65c>{datos.PuntuacionTotal} pts</color>");
+            sb.AppendLine($"   Decano: {datos.DecanosSalvados}×100 · Seguridad: {datos.SeguridadSalvados}×60 · Docentes: {datos.DocentesSalvados}×50 · " +
+                          $"Admin: {datos.AdministrativosSalvados}×50 · Téc. Lab: {datos.TecnicosSalvados}×45 · Limpieza: {datos.LimpiezaSalvados}×40 · Alumnos: {datos.AlumnosSalvados}×30");
             sb.AppendLine($"<b>Personas heridas/desorientadas salvadas:</b>  {datos.PersonasEspecialesSalvadas} / {datos.MetaPersonasEspeciales}");
             sb.AppendLine($"<b>Total personas evacuadas al patio:</b>  {datos.TotalPersonasEvacuadas} / {datos.TotalPersonasEdificio}");
 

@@ -17,6 +17,14 @@ public struct DatosResultadoSimulacro
     public int BajasTotales;
     public int MisionesCumplidas;
     public int TotalMisiones;
+    public int PuntuacionTotal;
+    public int DecanosSalvados;
+    public int SeguridadSalvados;
+    public int DocentesSalvados;
+    public int TecnicosSalvados;
+    public int AdministrativosSalvados;
+    public int LimpiezaSalvados;
+    public int AlumnosSalvados;
     public List<string> DetalleMisiones;
 }
 
@@ -53,6 +61,14 @@ public class GestorSimulacro : MonoBehaviour
     public int PersonasEvacuadasTotal => npcsEvacuados.Count;
     public int PersonasEspecialesSalvadas => npcsEspecialesSalvados.Count;
     public int BajasNPC => npcsCaidos.Count;
+    public int PuntuacionTotal { get; private set; }
+    public int DecanosSalvados { get; private set; }
+    public int SeguridadSalvados { get; private set; }
+    public int DocentesSalvados { get; private set; }
+    public int TecnicosSalvados { get; private set; }
+    public int AdministrativosSalvados { get; private set; }
+    public int LimpiezaSalvados { get; private set; }
+    public int AlumnosSalvados { get; private set; }
     public IReadOnlyList<MisionBase> Misiones => misiones;
 
     public int MetaPersonasASalvar
@@ -145,8 +161,29 @@ public class GestorSimulacro : MonoBehaviour
 
         if (tiempoLimiteSegundos > 0f && TiempoEvacuacion >= tiempoLimiteSegundos)
         {
-            CerrarSimulacro(false, "Se agotó el tiempo máximo permitido para evacuar el edificio.");
+            EjecutarColapsoTotal();
         }
+    }
+
+    void EjecutarColapsoTotal()
+    {
+        for (int i = 0; i < npcsRegistrados.Count; i++)
+        {
+            NPCBase npc = npcsRegistrados[i];
+            if (npc == null || npcsEvacuados.Contains(npc)) continue;
+            if (npc.Salud != null && npc.Salud.EstaVivo)
+            {
+                npc.Salud.RecibirDano(new InfoDano(99999f, TipoDano.Derrumbe, null));
+            }
+        }
+
+        SaludJugador sj = FindAnyObjectByType<SaludJugador>();
+        if (sj != null && sj.EstaVivo)
+        {
+            sj.RecibirDano(new InfoDano(99999f, TipoDano.Derrumbe, null));
+        }
+
+        CerrarSimulacro(false, "¡Se agotaron los 5 minutos! Todo el edificio colapsó.");
     }
 
     void AlIniciarEmergencia()
@@ -193,6 +230,45 @@ public class GestorSimulacro : MonoBehaviour
         if (!npcsEvacuados.Add(npc))
         {
             return;
+        }
+
+        if (npc.FueGuiadoPorJugador)
+        {
+            int puntos = npc.PuntosAlSalvar;
+            PuntuacionTotal += puntos;
+            switch (npc.CategoriaRescate)
+            {
+                case CategoriaRescateNPC.Decano:
+                    DecanosSalvados++;
+                    MisionSalvarDecano mDecano = FindAnyObjectByType<MisionSalvarDecano>();
+                    if (mDecano != null)
+                    {
+                        mDecano.NotificarDecanoASalvo();
+                    }
+                    GestorIndicaciones.ObtenerOCrear().MostrarIndicacion(
+                        $"¡Decano a salvo en el patio! (+{puntos} pts)",
+                        TipoIndicacion.MisionCumplida,
+                        5f);
+                    break;
+                case CategoriaRescateNPC.Seguridad:
+                    SeguridadSalvados++;
+                    break;
+                case CategoriaRescateNPC.Docente:
+                    DocentesSalvados++;
+                    break;
+                case CategoriaRescateNPC.TecnicoLab:
+                    TecnicosSalvados++;
+                    break;
+                case CategoriaRescateNPC.Administrativo:
+                    AdministrativosSalvados++;
+                    break;
+                case CategoriaRescateNPC.Limpieza:
+                    LimpiezaSalvados++;
+                    break;
+                default:
+                    AlumnosSalvados++;
+                    break;
+            }
         }
 
         if (npc.CuentaComoRescateEspecial || npc.FueGuiadoPorJugador)
@@ -399,6 +475,14 @@ public class GestorSimulacro : MonoBehaviour
             BajasTotales = Mathf.Max(BajasNPC, RegistroBajas.Cantidad),
             MisionesCumplidas = cumplidas,
             TotalMisiones = misiones.Count,
+            PuntuacionTotal = PuntuacionTotal,
+            DecanosSalvados = DecanosSalvados,
+            SeguridadSalvados = SeguridadSalvados,
+            DocentesSalvados = DocentesSalvados,
+            TecnicosSalvados = TecnicosSalvados,
+            AdministrativosSalvados = AdministrativosSalvados,
+            LimpiezaSalvados = LimpiezaSalvados,
+            AlumnosSalvados = AlumnosSalvados,
             DetalleMisiones = detalle
         };
 

@@ -8,17 +8,17 @@ using UnityEngine;
 public class NPCAtrapadoHerido : NPCBase, IInteractuable
 {
     [Header("Estado de Herido / Atrapado")]
-    [SerializeField] string descripcionPersona = "Persona herida";
-    [SerializeField] [Range(0.2f, 0.85f)] float severidadHerida = 0.45f;
-    [SerializeField] float distanciaSeguimiento = 2.2f;
-    [SerializeField] bool puedeCorrerConEsfuerzo = false;
-    [SerializeField] bool iniciarInclinadoEnSuelo = true;
+    [SerializeField] protected string descripcionPersona = "Persona herida";
+    [SerializeField] protected float severidadHerida = 0.45f;
+    [SerializeField] protected float distanciaSeguimiento = 2.2f;
+    [SerializeField] protected bool puedeCorrerConEsfuerzo = false;
+    [SerializeField] protected bool iniciarInclinadoEnSuelo = true;
 
     ModificadorVelocidadHerido modificadorHeridaInicial;
     Quaternion rotacionInicial;
 
     [Tooltip("Segundos que aguanta desangrándose tras la catástrofe si nadie lo auxilia.")]
-    [SerializeField] float segundosHastaDesangrarse = 300f;
+    [SerializeField] protected float segundosHastaDesangrarse = 300f;
 
     public override bool CuentaComoRescateEspecial => true;
     public override bool NecesitaAyuda => EstaVivo && EstadoActual == EstadoNPC.AtrapadoOHerido;
@@ -113,7 +113,7 @@ public class NPCAtrapadoHerido : NPCBase, IInteractuable
         return true;
     }
 
-    public string ObtenerTextoIndicacion(InteractorJugador interactor)
+    public virtual string ObtenerTextoIndicacion(InteractorJugador interactor)
     {
         if (!PuedeInteractuar(interactor))
         {
@@ -121,7 +121,7 @@ public class NPCAtrapadoHerido : NPCBase, IInteractuable
                 ? $"{descripcionPersona} te sigue hacia la salida"
                 : string.Empty;
         }
-        return $"[E] Auxiliar a {descripcionPersona} (vida {Mathf.RoundToInt(salud.PorcentajeVida * 100f)}%, se desangra)";
+        return $"[E] Auxiliar a {descripcionPersona} (+{PuntosAlSalvar} pts · vida {Mathf.RoundToInt(salud.PorcentajeVida * 100f)}%)";
     }
 
     public bool PuedeInteractuar(InteractorJugador interactor)
@@ -129,7 +129,7 @@ public class NPCAtrapadoHerido : NPCBase, IInteractuable
         return salud.EstaVivo && EstadoActual == EstadoNPC.AtrapadoOHerido;
     }
 
-    public void Interactuar(InteractorJugador interactor)
+    public virtual void Interactuar(InteractorJugador interactor)
     {
         if (!PuedeInteractuar(interactor) || interactor == null)
         {

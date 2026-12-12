@@ -263,6 +263,7 @@ public class HUDSupervivencia : MonoBehaviour
         DibujarMira(W, H);
         DibujarVitales(H);
         DibujarEquipo(W, H);
+        DibujarCronometroEvacuacion(W);
         if (PanelAbierto) DibujarPanel(W, H);
     }
 
@@ -361,16 +362,57 @@ public class HUDSupervivencia : MonoBehaviour
         }
     }
 
+    void DibujarCronometroEvacuacion(float W)
+    {
+        if (GestorEmergencia.Instancia == null || !GestorEmergencia.Instancia.EmergenciaIniciada) return;
+        GestorSimulacro sim = GestorSimulacro.Instancia;
+        if (sim == null || sim.SimulacroFinalizado || sim.TiempoLimiteSegundos <= 0f) return;
+
+        float rem = Mathf.Max(0f, sim.TiempoLimiteSegundos - sim.TiempoEvacuacion);
+        string cronometro = $"{Mathf.FloorToInt(rem / 60f):00}:{Mathf.FloorToInt(rem % 60f):00}";
+        bool critico = rem < 60f;
+        Color col = critico
+            ? Color.Lerp(new Color(1f, 0.28f, 0.25f), Blanco, Mathf.PingPong(Time.time * 3f, 0.45f))
+            : new Color(1f, 0.82f, 0.32f);
+
+        float x = W - 266f;
+        EstiloHUD.Panel(new Rect(x, 22f, 240f, 54f), new Color(0.05f, 0.07f, 0.11f, 0.80f));
+        Texto(new Rect(x, 26f, 240f, 18f), "TIEMPO PARA EVACUAR", 11, TextAnchor.MiddleCenter, Gris, FontStyle.Bold);
+        Texto(new Rect(x, 44f, 240f, 28f), cronometro, 24, TextAnchor.MiddleCenter, col, FontStyle.Bold);
+    }
+
     // ─────────────────────────────── TAB ───────────────────────────────
 
     void DibujarPanel(float W, float H)
     {
-
         float x = 40f, y = 160f;   // arriba queda el objetivo de la historia
         GestorSimulacro sim = GestorSimulacro.Instancia;
+
+        float alto = 28f + 8 * 23f; // CONTROLES
+        if (sim != null && sim.EmergenciaActiva)
+        {
+            alto += 28f + 3 * 24f + 14f;
+            if (sim.Misiones != null)
+            {
+                int mVisibles = 0;
+                foreach (MisionBase m in sim.Misiones) if (m != null) mVisibles++;
+                alto += 14f + 28f + mVisibles * 24f;
+            }
+        }
+        if (AyudanteNPC.Grupo.Count > 0)
+        {
+            int gVisibles = 0;
+            foreach (AyudanteNPC a in AyudanteNPC.Grupo) if (a != null && a.Npc != null) gVisibles++;
+            alto += 28f + gVisibles * 24f + 14f;
+        }
+
+        Rect fondo = new Rect(x - 20f, y - 16f, 590f, alto + 28f);
+        EstiloHUD.Panel(fondo, new Color(0.02f, 0.03f, 0.05f, 0.56f));
+        EstiloHUD.Panel(new Rect(fondo.x, fondo.y, 2f, fondo.height), new Color(1f, 0.77f, 0.35f, 0.55f));
         if (sim != null && sim.EmergenciaActiva)
         {
             Titulo(x, ref y, "EVACUACIÓN", sim.FormatearTiempo(sim.TiempoEvacuacion));
+            Linea(x, ref y, $"Puntuación   <color={Ambar}>{sim.PuntuacionTotal} pts</color>  (Decano 100 · Seg 60 · Doc/Adm 50 · Limp 40 · Alum 30)", sim.PuntuacionTotal > 0 ? 1 : 0);
             Linea(x, ref y, $"En el patio   {sim.PersonasEvacuadasTotal} / {sim.TotalPersonasRegistradas}", 0);
             Linea(x, ref y, $"Rescatados   {sim.PersonasEspecialesSalvadas} / {sim.MetaPersonasASalvar}", sim.PersonasEspecialesSalvadas >= sim.MetaPersonasASalvar ? 1 : 0);
             IReadOnlyList<MisionBase> misiones = sim.Misiones;
@@ -426,7 +468,7 @@ public class HUDSupervivencia : MonoBehaviour
         Texto(new Rect(x, y, 300f, 22f), titulo, 12, TextAnchor.MiddleLeft, new Color(1f, 0.77f, 0.35f), FontStyle.Bold);
         if (!string.IsNullOrEmpty(derecha)) Texto(new Rect(x + 140f, y, 200f, 22f), derecha, 13, TextAnchor.MiddleLeft, Gris);
         y += 20f;
-        EstiloHUD.Panel(new Rect(x, y, 360f, 1f), new Color(1f, 1f, 1f, 0.18f));
+        EstiloHUD.Panel(new Rect(x, y, 540f, 1f), new Color(1f, 1f, 1f, 0.18f));
         y += 8f;
     }
 

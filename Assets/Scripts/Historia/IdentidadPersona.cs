@@ -24,6 +24,8 @@ public class IdentidadPersona : MonoBehaviour
 {
     public string Nombre;
     public string Rol = "Estudiante";
+    [Tooltip("Puntos que otorga salvar a esta persona (Alumno 30, Limpieza 40, Téc. Lab 45, Docente/Admin 50, Seguridad 60, Decano 100).")]
+    public int Puntos = 30;
     public DateTime Nacimiento;
     public bool EsMujer;
     public Color ColorRopa = Color.gray;
@@ -40,6 +42,8 @@ public class IdentidadPersona : MonoBehaviour
     public Color ColorZapatos = new Color(0.1f, 0.08f, 0.07f);
     [Tooltip("Lleva mochila: se ve en su espalda y le permite cargar más cosas.")]
     public bool TieneMochila;
+    [Tooltip("Ruta en Resources de la textura recortada del rostro (ej. Personas/Decanocarapeinado).")]
+    public string TexturaCara = "";
     /// <summary>Resistencia física al correr (1 = promedio; 0,6 se cansa enseguida, 1,4 aguanta mucho).</summary>
     public float Resistencia = 1f;
 
@@ -92,6 +96,7 @@ public class IdentidadPersona : MonoBehaviour
     {
         Nombre = otra.Nombre;
         Rol = otra.Rol;
+        Puntos = otra.Puntos;
         Nacimiento = otra.Nacimiento;
         EsMujer = otra.EsMujer;
         ColorRopa = otra.ColorRopa;
@@ -106,6 +111,7 @@ public class IdentidadPersona : MonoBehaviour
         ColorPantalon = otra.ColorPantalon;
         ColorZapatos = otra.ColorZapatos;
         TieneMochila = otra.TieneMochila;
+        TexturaCara = otra.TexturaCara;
         Resistencia = otra.Resistencia;
         Situacion = otra.Situacion;
         Vida = otra.Vida;
@@ -164,10 +170,22 @@ public class IdentidadPersona : MonoBehaviour
             if (usados.Add(nombre)) break;
         }
         bool docente = rol.StartsWith("Docente");
-        id.Nombre = docente ? (id.EsMujer ? "Ing. " : "Ing. ") + nombre : nombre;
+        bool administrativo = rol.StartsWith("Administrativo");
+        bool limpieza = rol.Contains("Limpieza");
+        bool tecnico = rol.StartsWith("Técnico");
+        bool seguridad = rol.StartsWith("Seguridad");
+        bool adulto = docente || administrativo || limpieza || tecnico || seguridad;
+
+        id.Puntos = seguridad ? 60
+                  : (docente || administrativo) ? 50
+                  : tecnico ? 45
+                  : limpieza ? 40
+                  : 30;
+
+        id.Nombre = docente ? "Ing. " + nombre : nombre;
 
         DateTime hoy = DateTime.Today;
-        int edad = docente ? UnityEngine.Random.Range(38, 61) : UnityEngine.Random.Range(18, 27);
+        int edad = adulto ? UnityEngine.Random.Range(32, 58) : UnityEngine.Random.Range(18, 27);
         id.Nacimiento = hoy.AddYears(-edad).AddDays(-UnityEngine.Random.Range(1, 364));
 
         Color[] pieles =
@@ -179,7 +197,7 @@ public class IdentidadPersona : MonoBehaviour
         Color[] pelos =
         {
             new Color(0.06f, 0.05f, 0.05f), new Color(0.16f, 0.1f, 0.06f), new Color(0.3f, 0.2f, 0.12f),
-            docente ? new Color(0.55f, 0.55f, 0.55f) : new Color(0.1f, 0.07f, 0.05f),
+            adulto ? new Color(0.55f, 0.55f, 0.55f) : new Color(0.1f, 0.07f, 0.05f),
         };
         id.ColorPelo = pelos[UnityEngine.Random.Range(0, pelos.Length)];
 
@@ -188,8 +206,53 @@ public class IdentidadPersona : MonoBehaviour
         float desvio = id.EsMujer ? 0.06f : 0.07f;
         float n = (UnityEngine.Random.value + UnityEngine.Random.value + UnityEngine.Random.value - 1.5f) * 2f; // ~[-3,3]
         id.Estatura = Mathf.Clamp(media + n * desvio, id.EsMujer ? 1.45f : 1.55f, id.EsMujer ? 1.80f : 1.95f);
-        PersonaAnimada.ElegirRopa(id, docente);
-        id.TieneMochila = UnityEngine.Random.value < (docente ? 0.15f : 0.45f);
+        PersonaAnimada.ElegirRopa(id, docente || administrativo);
+        if (docente)
+        {
+            Color[] trajesDocente =
+            {
+                new Color(0.11f, 0.13f, 0.20f), new Color(0.16f, 0.16f, 0.19f),
+                new Color(0.22f, 0.14f, 0.15f), new Color(0.14f, 0.18f, 0.16f),
+            };
+            id.ColorRopa = trajesDocente[UnityEngine.Random.Range(0, trajesDocente.Length)];
+        }
+        else if (administrativo)
+        {
+            Color[] trajesAdmin =
+            {
+                new Color(0.26f, 0.34f, 0.44f), new Color(0.38f, 0.34f, 0.29f),
+                new Color(0.24f, 0.32f, 0.32f), new Color(0.32f, 0.28f, 0.36f),
+            };
+            id.ColorRopa = trajesAdmin[UnityEngine.Random.Range(0, trajesAdmin.Length)];
+        }
+        else if (limpieza)
+        {
+            id.Torso = "Worker";
+            id.Piernas = "Worker";
+            id.Pies = "Worker";
+            id.Cabeza = id.EsMujer ? "Casual" : "Casual2";
+            id.ColorRopa = new Color(0.16f, 0.54f, 0.48f);
+            id.ColorPantalon = new Color(0.14f, 0.22f, 0.36f);
+        }
+        else if (seguridad)
+        {
+            id.Torso = id.EsMujer ? "Formal" : "Worker";
+            id.Piernas = id.EsMujer ? "Formal" : "Suit";
+            id.Pies = id.Piernas;
+            id.Cabeza = id.EsMujer ? "Formal" : "Suit";
+            id.ColorRopa = new Color(0.07f, 0.10f, 0.20f);
+            id.ColorPantalon = new Color(0.06f, 0.07f, 0.10f);
+        }
+        else if (tecnico)
+        {
+            id.Torso = id.EsMujer ? "Formal" : "Adventurer";
+            id.Piernas = id.EsMujer ? "Casual" : "Casual2";
+            id.Pies = id.Piernas;
+            id.Cabeza = id.EsMujer ? "Casual" : "Casual2";
+            id.ColorRopa = new Color(0.88f, 0.91f, 0.95f);
+            id.ColorPantalon = new Color(0.16f, 0.19f, 0.24f);
+        }
+        id.TieneMochila = UnityEngine.Random.value < (adulto ? 0.12f : 0.45f);
 
         // Resistencia al correr: cada persona distinta (los mayores, en promedio, menos).
         float rn = (UnityEngine.Random.value + UnityEngine.Random.value + UnityEngine.Random.value - 1.5f) * 2f; // ~[-3,3]
@@ -198,15 +261,58 @@ public class IdentidadPersona : MonoBehaviour
         // Su vida: a quién cuida, qué estaba por hacer, a quién deja atrás.
         HistoriasPersonas.Asignar(id);
 
-        // Habilidades: 1 o 2 al azar (el docente siempre sabe primeros auxilios).
+        // Habilidades: 1 o 2 al azar según el rol.
         Habilidad[] todas = { Habilidad.AbrirPuertas, Habilidad.Demolicion, Habilidad.Herramientas,
                               Habilidad.PrimerosAuxilios, Habilidad.Extincion, Habilidad.Fuerza };
-        id.Habilidades = docente ? Habilidad.PrimerosAuxilios : Habilidad.Ninguna;
+        if (seguridad)
+            id.Habilidades = Habilidad.Fuerza | Habilidad.Extincion | Habilidad.PrimerosAuxilios;
+        else if (tecnico)
+            id.Habilidades = Habilidad.Herramientas | Habilidad.AbrirPuertas;
+        else if (limpieza)
+            id.Habilidades = Habilidad.AbrirPuertas | Habilidad.Fuerza;
+        else
+            id.Habilidades = (docente || administrativo) ? Habilidad.PrimerosAuxilios : Habilidad.Ninguna;
+
         int cantidad = UnityEngine.Random.value < 0.45f ? 2 : 1;
         for (int i = 0; i < cantidad; i++)
         {
             id.Habilidades |= todas[UnityEngine.Random.Range(0, todas.Length)];
         }
+        return id;
+    }
+
+    /// <summary>Asigna la identidad especial del Decano de la FICCT.</summary>
+    public static IdentidadPersona AsignarDecano(GameObject go, string nombreDecano = "Decano")
+    {
+        IdentidadPersona id = go.GetComponent<IdentidadPersona>();
+        if (id == null) id = go.AddComponent<IdentidadPersona>();
+
+        id.EsMujer = false;
+        id.Nombre = nombreDecano;
+        id.Rol = "Decano de la FICCT";
+        id.Puntos = 100;
+        id.ColorRopa = new Color(0.10f, 0.14f, 0.24f);
+        id.ColorPiel = new Color(0.76f, 0.57f, 0.42f);
+        id.ColorPelo = new Color(0.58f, 0.58f, 0.60f);
+        id.ColorPantalon = new Color(0.08f, 0.09f, 0.12f);
+        id.ColorZapatos = new Color(0.05f, 0.04f, 0.04f);
+        id.Estatura = 1.75f;
+        id.Cabeza = "Suit";
+        id.Torso = "Suit";
+        id.Piernas = "Suit";
+        id.Pies = "Suit";
+        id.TieneMochila = false;
+        id.TexturaCara = "Personas/Decanocarapeinado";
+        id.Resistencia = 0.85f;
+
+        DateTime hoy = DateTime.Today;
+        id.Nacimiento = hoy.AddYears(-56).AddDays(-45);
+
+        id.Situacion = "Decano de la Facultad";
+        id.Vida = "Decano de la FICCT. Se quedó en su oficina del Decanato revisando actas antes de la emergencia.";
+        id.Deja = "Toda la facultad —docentes, administrativos y estudiantes— lo esperaba en el punto de encuentro.";
+        id.Huerfanos = 0;
+        id.Habilidades = Habilidad.PrimerosAuxilios | Habilidad.AbrirPuertas;
         return id;
     }
 

@@ -26,9 +26,11 @@ public class DirectorHistoriaFICCT : MonoBehaviour
     enum Fase { Intro, Llegada, EnAula, Incendio, Catastrofe, Escape }
 
     [Header("Tiempos")]
-    [SerializeField] float minutosHastaColapso = 7f;
+    [SerializeField] float minutosHastaColapso = 5f;
+    [Tooltip("Segundos desde que el jugador entra al aula hasta que ocurre la tragedia.")]
+    [SerializeField] float segundosEnAulaAntesDeTragedia = 45f;
     [Tooltip("Si el jugador tarda demasiado en llegar al aula, la catástrofe ocurre igual (segundos).")]
-    [SerializeField] float segundosMaximosAntesDeCatastrofe = 360f;
+    [SerializeField] float segundosMaximosAntesDeCatastrofe = 600f;
 
     // La hora de llegada es la hora al azar de la partida; el examen empieza en la siguiente media hora.
     static float HoraExamen => Mathf.Ceil((HoraDelDia.Hora + 0.15f) * 2f) / 2f;
@@ -132,7 +134,7 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         fuenteSirena = gameObject.AddComponent<AudioSource>();
         fuenteSirena.playOnAwake = false;
         fuenteSirena.loop = true;
-        fuenteSirena.volume = 0.18f;
+        fuenteSirena.volume = 0.35f;
 
         // Durante la intro el jugador no se mueve.
         controlador.enabled = false;
@@ -284,19 +286,23 @@ public class DirectorHistoriaFICCT : MonoBehaviour
             hayObjetivo = false;
             if (JugadorEnAula())
             {
-                yield return Decir("Docente: Llega justo. Siéntese, estamos repasando antes del examen.", 4f);
+                float tragediaEn = Time.time + segundosEnAulaAntesDeTragedia;
+                yield return Decir("Docente: Llega justo. Siéntese, estamos repasando antes del examen.", 3f);
                 if (fase != Fase.EnAula) yield break;
-                yield return Decir("Docente: …entonces, cuando dos procesos esperan un recurso que tiene el otro, ¿qué tenemos?", 5f);
+                yield return Decir("Docente: …entonces, cuando dos procesos esperan un recurso que tiene el otro, ¿qué tenemos?", 4f);
                 if (fase != Fase.EnAula) yield break;
                 yield return Decir("Compañero: ¿Interbloqueo, inge?", 2.5f);
                 if (fase != Fase.EnAula) yield break;
-                yield return Decir("Docente: Exacto. Deadlock. Y las cuatro condiciones de Coffman son…", 5f);
+                yield return Decir("Docente: Exacto. Deadlock. Y las cuatro condiciones de Coffman son…", 4f);
                 if (fase != Fase.EnAula) yield break;
-                yield return Esperar(6f);
+                while (fase == Fase.EnAula && Time.time < tragediaEn)
+                {
+                    yield return null;
+                }
             }
             else
             {
-                yield return Decir("Tú: (Ya voy tardísimo…)", 3f);
+                yield return Decir("Tú: (Ya voy tardísimo…)", 2f);
             }
 
             if (fase == Fase.EnAula)
@@ -394,17 +400,17 @@ public class DirectorHistoriaFICCT : MonoBehaviour
 
         if (JugadorEnPiso(4))
         {
-            yield return Esperar(2f);
-            yield return Decir("Compañera: ¿Escucharon eso? Abajo se fue la luz…", 3.5f);
-            yield return Decir("Docente: Otra vez el laboratorio. Ya vendrá mantenimiento. Sigamos.", 3.5f);
+            yield return Esperar(1f);
+            yield return Decir("Compañera: ¿Escucharon eso? Abajo se fue la luz…", 2.5f);
+            yield return Decir("Docente: Otra vez el laboratorio. Ya vendrá mantenimiento. Sigamos.", 2.5f);
         }
         else if (JugadorEnPiso(3))
         {
-            yield return Decir("Tú: (¡¿Qué fue ese chispazo?! …se fue la luz en todo el piso.)", 3.5f);
+            yield return Decir("Tú: (¡¿Qué fue ese chispazo?! …se fue la luz en todo el piso.)", 2.5f);
         }
 
-        // El fuego crece por su cuenta; si a los 75 s ningún detector lo vio, alguien abajo pulsa la alarma.
-        float limite = Time.time + (inmediato ? 3f : 75f);
+        // El fuego crece por su cuenta; si a los 15 s ningún detector lo vio, alguien abajo pulsa la alarma.
+        float limite = Time.time + (inmediato ? 2f : 15f);
         while (!alarmaSonando && Time.time < limite) yield return null;
         if (!alarmaSonando && GestorEmergencia.Instancia != null && !GestorEmergencia.Instancia.EmergenciaIniciada)
         {
@@ -425,7 +431,8 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         {
             GestorEmergencia.Instancia.IniciarEmergencia();
         }
-        fuenteSirena.clip = SonidosSintetizados.Sirena();
+        AudioClip clipAlarma = Resources.Load<AudioClip>("Sonidos/AlarmaIncendio");
+        fuenteSirena.clip = clipAlarma != null ? clipAlarma : SonidosSintetizados.Sirena();
         fuenteSirena.Play();
         if (GestorSimulacro.Instancia != null)
         {
@@ -434,9 +441,9 @@ public class DirectorHistoriaFICCT : MonoBehaviour
 
         fase = Fase.Catastrofe;
         Aviso("¡ALARMA DE INCENDIO! Fuego en el laboratorio de cómputo del 3.er piso.", TipoIndicacion.PeligroCritico);
-        yield return Decir("Docente: ¡Eso es la alarma! Dejen todo, ¡salgan en orden por las escaleras!", 3.5f);
-        yield return Decir("Docente: ¡No usen el ascensor! ¡Si hay humo, agáchense!", 3f);
-        yield return Decir("Compañera: No… no puedo moverme… (está en shock: guíala con [E])", 3.5f);
+        yield return Decir("Docente: ¡Eso es la alarma! Dejen todo, ¡salgan en orden por las escaleras!", 2.5f);
+        yield return Decir("Docente: ¡No usen el ascensor! ¡Si hay humo, agáchense!", 2f);
+        yield return Decir("Compañera: No… no puedo moverme… (está en shock: guíala con [E])", 2.5f);
 
         fase = Fase.Escape;
         EstablecerObjetivo(puntoEncuentro.position);
@@ -693,6 +700,11 @@ public class DirectorHistoriaFICCT : MonoBehaviour
             go.AddComponent<MisionCerrarPuertasHumo>().ConfigurarTextos("Cerrar una puerta contra el humo",
                 "Cierra con [E] una puerta abierta para frenar el humo.", false);
         }
+        if (FindAnyObjectByType<MisionSalvarDecano>() == null)
+        {
+            go.AddComponent<MisionSalvarDecano>().ConfigurarTextos("Rescatar al Decano",
+                "Ve a la Oficina del Decano en Planta Baja, rescátalo [E] y llévalo al patio (+100 pts).", false);
+        }
     }
 
     /// <summary>Los dos fuegos que traía la escena de clase se mueven al laboratorio del 3.er piso.</summary>
@@ -881,7 +893,32 @@ public class DirectorHistoriaFICCT : MonoBehaviour
         creadas += Crear<NPCDesorientado>(prefab, contenedor, "Persona_Desorientada_P2", 5f, -20f, p2, new Color(0.95f, 0.78f, 0.18f), 2f);
         Actividad(TipoActividad.Caminante);
 
-        // Heridos / atrapados (requieren al jugador)
+        // Decano de la FICCT — único en todo el edificio (+100 pts)
+        if (FindAnyObjectByType<NPCDecano>() == null)
+        {
+            creadas += Crear<NPCDecano>(prefab, contenedor, "Decano_FICCT", 2.2f, 44.8f, CoordenadasFICCT.PisoP1, new Color(0.10f, 0.14f, 0.24f), 0.5f);
+        }
+
+        // 5 personas adicionales (Administrativo, Personal de Limpieza, Técnico de Laboratorio, Seguridad)
+        creadas += Crear<NPCEvacuador>(prefab, contenedor, "Administrativo_Decanato_P1", 8.5f, 40.5f, CoordenadasFICCT.PisoP1, new Color(0.24f, 0.30f, 0.42f), 3.0f);
+        Actividad(TipoActividad.Caminante);
+
+        creadas += Crear<NPCEvacuador>(prefab, contenedor, "Limpieza_Vestibulo_P1", 6.5f, -22.0f, CoordenadasFICCT.PisoP1, new Color(0.18f, 0.52f, 0.62f), 6.0f);
+        Actividad(TipoActividad.Caminante);
+
+        creadas += Crear<NPCEvacuador>(prefab, contenedor, "Limpieza_Pasillo_P3", 6.0f, 10.0f, p3, new Color(0.18f, 0.52f, 0.62f), 6.0f);
+        Actividad(TipoActividad.Caminante);
+
+        creadas += Crear<NPCEvacuador>(prefab, contenedor, "TecnicoLab_Computo_P3", -12.0f, 5.0f, p3, new Color(0.86f, 0.88f, 0.92f), 3.5f);
+        Actividad(TipoActividad.Caminante);
+
+        creadas += Crear<NPCEvacuador>(prefab, contenedor, "Seguridad_Entrada_P1", 8.0f, -44.0f, CoordenadasFICCT.PisoP1, new Color(0.12f, 0.16f, 0.26f), 4.0f);
+        Actividad(TipoActividad.Caminante);
+
+        // Docente herido/atrapado en el 2.º piso (+50 pts)
+        creadas += Crear<NPCAtrapadoHerido>(prefab, contenedor, "Docente_Herido_P2", 20.5f, -5.0f, p2, new Color(0.15f, 0.22f, 0.35f), 0.5f);
+
+        // Heridos / atrapados (requieren al jugador, +30 pts)
         creadas += Crear<NPCAtrapadoHerido>(prefab, contenedor, "Herido_LabRedes_P4", -7.5f, 14.5f, p4, new Color(0.92f, 0.25f, 0.25f), 0.5f);
         creadas += Crear<NPCAtrapadoHerido>(prefab, contenedor, "Herido_AulaNorte1_P3", -18.6f, 43.5f, p3, new Color(0.92f, 0.25f, 0.25f), 0.5f);
         creadas += Crear<NPCAtrapadoHerido>(prefab, contenedor, "Herido_AulaOeste_P2", -14f, 20.5f, p2, new Color(0.92f, 0.25f, 0.25f), 0.5f);
@@ -941,13 +978,55 @@ public class DirectorHistoriaFICCT : MonoBehaviour
             rend.SetPropertyBlock(mpb);
         }
 
-        // Identidad (nombre, fecha de nacimiento) y figura humana en lugar de la cápsula.
-        string rol = nombre.StartsWith("Docente") ? "Docente de la FICCT"
-                   : nombre.StartsWith("Herido") ? "Estudiante (herido)"
-                   : "Estudiante de la FICCT";
-        IdentidadPersona id = IdentidadPersona.Asignar(go, rol, color);
+        // Identidad (nombre, fecha de nacimiento), categoría de puntuación y figura humana.
+        bool esDecano = npc is NPCDecano || nombre.StartsWith("Decano");
+        bool esDocente = !esDecano && nombre.StartsWith("Docente");
+        bool esSeguridad = !esDecano && nombre.StartsWith("Seguridad");
+        bool esTecnico = !esDecano && nombre.StartsWith("TecnicoLab");
+        bool esAdmin = !esDecano && nombre.StartsWith("Administrativo");
+        bool esLimpieza = !esDecano && nombre.StartsWith("Limpieza");
+
+        IdentidadPersona id;
+        if (esDecano)
+        {
+            id = IdentidadPersona.AsignarDecano(go, "Decano");
+            npc.ConfigurarPuntuacionRescate(CategoriaRescateNPC.Decano, id.Puntos);
+        }
+        else if (esSeguridad)
+        {
+            id = IdentidadPersona.Asignar(go, "Seguridad de la FICCT", color);
+            npc.ConfigurarPuntuacionRescate(CategoriaRescateNPC.Seguridad, id.Puntos);
+        }
+        else if (esDocente)
+        {
+            string rolDoc = nombre.Contains("Herido") ? "Docente de la FICCT (herido)" : "Docente de la FICCT";
+            id = IdentidadPersona.Asignar(go, rolDoc, color);
+            npc.ConfigurarPuntuacionRescate(CategoriaRescateNPC.Docente, id.Puntos);
+        }
+        else if (esTecnico)
+        {
+            id = IdentidadPersona.Asignar(go, "Técnico de Laboratorio", color);
+            npc.ConfigurarPuntuacionRescate(CategoriaRescateNPC.TecnicoLab, id.Puntos);
+        }
+        else if (esAdmin)
+        {
+            id = IdentidadPersona.Asignar(go, "Administrativo de la FICCT", color);
+            npc.ConfigurarPuntuacionRescate(CategoriaRescateNPC.Administrativo, id.Puntos);
+        }
+        else if (esLimpieza)
+        {
+            id = IdentidadPersona.Asignar(go, "Personal de Limpieza", color);
+            npc.ConfigurarPuntuacionRescate(CategoriaRescateNPC.Limpieza, id.Puntos);
+        }
+        else
+        {
+            string rolAlu = nombre.StartsWith("Herido") ? "Estudiante (herido)" : "Estudiante de la FICCT";
+            id = IdentidadPersona.Asignar(go, rolAlu, color);
+            npc.ConfigurarPuntuacionRescate(CategoriaRescateNPC.Alumno, id.Puntos);
+        }
+
         FiguraPersona.VestirNPC(go, id);
-        go.AddComponent<InventarioPersona>().GenerarAlAzar(rol.StartsWith("Docente"));
+        go.AddComponent<InventarioPersona>().GenerarAlAzar(esDocente || esDecano || esAdmin || esSeguridad);
         go.AddComponent<CaidaNPC>();
 
         // Cada persona aguanta distinto corriendo.
@@ -1269,9 +1348,14 @@ public class DirectorHistoriaFICCT : MonoBehaviour
                 acento = EstiloHUD.Resistencia;
                 break;
             case Fase.EnAula:
+                titulo = "EN EL AULA";
+                cuerpo = "<b>Aula Norte 2</b> (4.º piso)\nRepasando para el examen de Sistemas Operativos.";
+                pie = $"Piso {piso} de 4";
+                acento = EstiloHUD.Resistencia;
+                break;
             case Fase.Incendio:
-            case Fase.Catastrofe:
                 return;
+            case Fase.Catastrofe:
             default:
                 float restante = 0f;
                 if (GestorSimulacro.Instancia != null && GestorSimulacro.Instancia.TiempoLimiteSegundos > 0f)

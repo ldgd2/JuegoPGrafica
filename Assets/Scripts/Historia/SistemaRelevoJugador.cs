@@ -62,7 +62,6 @@ public class SistemaRelevoJugador : MonoBehaviour
 
     void Start()
     {
-        // Los ojos del jugador a la altura de su personaje.
         if (controlador != null && identidad != null) controlador.AjustarEstatura(identidad.Estatura);
         AplicarResistencia();
     }
@@ -76,7 +75,7 @@ public class SistemaRelevoJugador : MonoBehaviour
 
     void Update()
     {
-        // La primera vez que tomas el control (al llegar a la facultad) también se muestra tu nombre.
+     
         if (!nombreInicialMostrado && controlador != null && controlador.enabled && !enSecuencia)
         {
             nombreInicialMostrado = true;

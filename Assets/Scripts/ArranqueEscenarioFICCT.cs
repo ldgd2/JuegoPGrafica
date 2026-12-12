@@ -99,6 +99,12 @@ public static class ArranqueEscenarioFICCT
             SistemaFuego.Instancia.RegistrarDetectores(detectores, pisos);
         }
 
+        // 3a2) Oficina del Decano en Planta Baja
+        if (CoordenadasFICCT.Listo)
+        {
+            OficinaDecanoFICCT.Construir(edificio);
+        }
+
         // 3b) Muebles sueltos con física (pupitres, sillas, mesas) y comida/botiquines encima.
         if (GameObject.Find("Mobiliario_Fisico") == null)
         {
@@ -137,7 +143,7 @@ public static class ArranqueEscenarioFICCT
             jugador.gameObject.AddComponent<HUDSupervivencia>(); // HUD nuevo (vida, inventario, acciones, F1)
         }
 
-        // 5) Modo historia: llegas al parcial del 4.º piso y en medio ocurre la catástrofe.
+        // 5) Modo historia: llegas al parcial del 4.º piso 
         if (jugador != null && CoordenadasFICCT.Listo && Object.FindAnyObjectByType<DirectorHistoriaFICCT>() == null)
         {
             GestorEmergencia.SuprimirInicioAutomatico = true; // la emergencia la dispara la historia
@@ -146,20 +152,20 @@ public static class ArranqueEscenarioFICCT
             director.AddComponent<DirectorHistoriaFICCT>().Inicializar(edificio);
         }
 
-        // 5b) Poca vida: blanco y negro salvo el rojo, y aturdimiento al azar.
+        // 5b) Poca vida: filtro blanco y negro
         if (jugador != null && jugador.GetComponent<EfectoSaludBaja>() == null) jugador.gameObject.AddComponent<EfectoSaludBaja>();
 
-        // 5c) Linternas: de noche hay varias; de día solo en lugares oscuros.
+        // 5c) Linternas
         if (jugador != null && jugador.GetComponent<LinternaJugador>() == null)
         {
             jugador.gameObject.AddComponent<LinternaJugador>();
             Debug.Log($"FICCT: {LinternaItem.Repartir(jugador.transform)} linternas repartidas ({HoraDelDia.Momento}).");
         }
 
-        // 6) La gente te sigue, te avisa cuando se muere y la ves morir.
+        // 6) Lo npc siguen al jugador
         if (jugador != null) TestigosEmergencia.Preparar(jugador.transform);
 
-        // 7) Solo se dibuja lo que se puede ver (tu piso y los vecinos); todo lo demás sigue funcionando.
+        // 7) renderiza lo que la camara ve
         CullingPorPisos.Preparar();
     }
 

@@ -1020,41 +1020,51 @@ public class CamaraMuertes : MonoBehaviour
     void DibujarResultados(float W, float H, float a)
     {
         Color antes = GUI.color;
-        float ancho = 760f;
-        float x = W * 0.5f - ancho * 0.5f, y = H * 0.12f;
+        float ancho = 820f;
+        float x = W * 0.5f - ancho * 0.5f, y = H * 0.08f;
         bool exito = datos.FueExitoso;
         EstiloHUD.Etiqueta(new Rect(x, y, ancho, 50f), exito ? "SIMULACRO EXITOSO" : "SIMULACRO FALLIDO",
             EstiloHUD.Estilo(40, FontStyle.Bold, TextAnchor.MiddleCenter), exito ? new Color(0.45f, 1f, 0.55f, a) : new Color(1f, 0.4f, 0.35f, a));
-        y += 52f;
+        y += 50f;
         if (!string.IsNullOrEmpty(datos.MotivoResultado))
         {
             GUIStyle m = EstiloHUD.Estilo(16, FontStyle.Italic, TextAnchor.MiddleCenter);
             m.wordWrap = true;
-            EstiloHUD.Etiqueta(new Rect(x, y, ancho, 40f), datos.MotivoResultado, m, new Color(0.8f, 0.8f, 0.78f, a));
+            EstiloHUD.Etiqueta(new Rect(x, y, ancho, 38f), datos.MotivoResultado, m, new Color(0.8f, 0.8f, 0.78f, a));
             m.wordWrap = false;
-            y += 44f;
+            y += 40f;
         }
         GUI.color = new Color(1, 1, 1, 0.3f * a);
         GUI.DrawTexture(new Rect(x + 60f, y, ancho - 120f, 1f), Texture2D.whiteTexture);
         GUI.color = antes;
-        y += 12f;
+        y += 10f;
 
         int min = Mathf.FloorToInt(datos.TiempoEvacuacionSegundos / 60f), seg = Mathf.FloorToInt(datos.TiempoEvacuacionSegundos % 60f);
-        (string, string)[] filas =
+        (string, string, Color)[] filas =
         {
-            ("Tiempo de evacuación", $"{min:00}:{seg:00}"),
-            ("Personas salvadas (heridas, atrapadas, desorientadas)", $"{datos.PersonasEspecialesSalvadas} / {datos.MetaPersonasEspeciales}"),
-            ("Personas evacuadas", $"{datos.TotalPersonasEvacuadas} / {datos.TotalPersonasEdificio}"),
-            ("Víctimas", datos.BajasTotales.ToString()),
-            ("Misiones cumplidas", $"{datos.MisionesCumplidas} / {datos.TotalMisiones}"),
+            ("Puntuación total", $"{datos.PuntuacionTotal} pts", new Color(1f, 0.84f, 0.36f, a)),
+            ("Tiempo de evacuación", $"{min:00}:{seg:00}", new Color(1f, 1f, 1f, a)),
+            ("Personas salvadas (heridas, atrapadas, desorientadas)", $"{datos.PersonasEspecialesSalvadas} / {datos.MetaPersonasEspeciales}", new Color(1f, 1f, 1f, a)),
+            ("Personas evacuadas", $"{datos.TotalPersonasEvacuadas} / {datos.TotalPersonasEdificio}", new Color(1f, 1f, 1f, a)),
+            ("Víctimas", datos.BajasTotales.ToString(), new Color(1f, 1f, 1f, a)),
+            ("Misiones cumplidas", $"{datos.MisionesCumplidas} / {datos.TotalMisiones}", new Color(1f, 1f, 1f, a)),
         };
         GUIStyle izq = EstiloHUD.Estilo(19, FontStyle.Normal, TextAnchor.MiddleLeft);
         GUIStyle der = EstiloHUD.Estilo(21, FontStyle.Bold, TextAnchor.MiddleRight);
-        foreach (var (k, v) in filas)
+        for (int i = 0; i < filas.Length; i++)
         {
-            EstiloHUD.Etiqueta(new Rect(x + 60f, y, ancho - 240f, 30f), k, izq, new Color(0.85f, 0.85f, 0.85f, a));
-            EstiloHUD.Etiqueta(new Rect(x + ancho - 240f, y, 180f, 30f), v, der, new Color(1f, 1f, 1f, a));
-            y += 32f;
+            var (k, v, colVal) = filas[i];
+            EstiloHUD.Etiqueta(new Rect(x + 60f, y, ancho - 240f, 28f), k, izq, i == 0 ? new Color(1f, 0.92f, 0.65f, a) : new Color(0.85f, 0.85f, 0.85f, a));
+            EstiloHUD.Etiqueta(new Rect(x + ancho - 240f, y, 180f, 28f), v, der, colVal);
+            y += 30f;
+            if (i == 0)
+            {
+                string desglose = $"Decano: {datos.DecanosSalvados}×100 · Seg: {datos.SeguridadSalvados}×60 · Doc: {datos.DocentesSalvados}×50 · " +
+                                  $"Adm: {datos.AdministrativosSalvados}×50 · Téc: {datos.TecnicosSalvados}×45 · Limp: {datos.LimpiezaSalvados}×40 · Alum: {datos.AlumnosSalvados}×30";
+                EstiloHUD.Etiqueta(new Rect(x + 60f, y, ancho - 120f, 22f), desglose,
+                    EstiloHUD.Estilo(13, FontStyle.Normal, TextAnchor.MiddleLeft), new Color(0.75f, 0.78f, 0.84f, a));
+                y += 24f;
+            }
         }
         if (datos.DetalleMisiones != null)
         {

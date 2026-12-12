@@ -2,6 +2,20 @@ using UnityEngine;
 using UnityEngine.AI;
 
 /// <summary>
+/// Categorías de personajes para la puntuación al ponerlos a salvo.
+/// </summary>
+public enum CategoriaRescateNPC
+{
+    Alumno = 0,
+    Limpieza = 1,
+    Administrativo = 2,
+    TecnicoLab = 3,
+    Docente = 4,
+    Seguridad = 5,
+    Decano = 6
+}
+
+/// <summary>
 /// Estados posibles del ciclo de vida de un NPC durante el simulacro en la FICCT.
 /// </summary>
 public enum EstadoNPC
@@ -46,6 +60,10 @@ public abstract class NPCBase : MonoBehaviour
     [Tooltip("Salidas intermedias (ej. Salida Principal o Salida de Emergencia) antes de ir al patio.")]
     [SerializeField] protected Transform[] salidasIntermedias;
 
+    [Header("Puntuación de Rescate")]
+    [SerializeField] protected CategoriaRescateNPC categoriaRescate = CategoriaRescateNPC.Alumno;
+    [SerializeField] protected int puntos = 30;
+
     protected MotorMovimientoNavMesh motor;
     protected SaludNPC salud;
     protected Transform objetivoJugador;
@@ -64,6 +82,21 @@ public abstract class NPCBase : MonoBehaviour
 
     /// <summary>Indica si este NPC cuenta como rescate especial (herido, atrapado o desorientado guiado).</summary>
     public virtual bool CuentaComoRescateEspecial => false;
+
+    /// <summary>Categoría del personaje para el cálculo de puntuación.</summary>
+    public virtual CategoriaRescateNPC CategoriaRescate => categoriaRescate;
+
+    /// <summary>Atributo de puntos que otorga salvar a esta persona (Decano 100, Seguridad 60, Docente/Admin 50, Téc. Lab 45, Limpieza 40, Alumno 30).</summary>
+    public virtual int Puntos => puntos;
+
+    /// <summary>Alias de <see cref="Puntos"/> al evacuar o rescatar al personaje.</summary>
+    public virtual int PuntosAlSalvar => Puntos;
+
+    public void ConfigurarPuntuacionRescate(CategoriaRescateNPC categoria, int cantidadPuntos)
+    {
+        categoriaRescate = categoria;
+        puntos = Mathf.Max(0, cantidadPuntos);
+    }
 
     /// <summary>Indica si fue asistido directamente por el jugador.</summary>
     public bool FueGuiadoPorJugador { get; protected set; }

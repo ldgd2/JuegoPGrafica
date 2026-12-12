@@ -20,13 +20,13 @@ public class PersonaAnimada : MonoBehaviour
 
     struct Opcion { public string Nombre; public float Peso; public Opcion(string n, float p) { Nombre = n; Peso = p; } }
 
-    static readonly Opcion[] torsosMujer = { new Opcion("Casual", 4), new Opcion("Punk", 1), new Opcion("Suit", 1.2f), new Opcion("Formal", 1.2f), new Opcion("Adventurer", 1.5f), new Opcion("Worker", 0.3f) };
-    static readonly Opcion[] cabezasMujer = { new Opcion("Casual", 3), new Opcion("Suit", 2), new Opcion("Formal", 2), new Opcion("Adventurer", 2), new Opcion("Punk", 0.6f) };
-    static readonly Opcion[] piernasMujer = { new Opcion("Casual", 3), new Opcion("Suit", 2), new Opcion("Punk", 1), new Opcion("Adventurer", 1.5f), new Opcion("Formal", 1.2f), new Opcion("Worker", 0.4f) };
+    static readonly Opcion[] torsosMujer = { new Opcion("Casual", 4), new Opcion("Punk", 1), new Opcion("Adventurer", 1.5f) };
+    static readonly Opcion[] cabezasMujer = { new Opcion("Casual", 3), new Opcion("Adventurer", 2), new Opcion("Punk", 0.6f) };
+    static readonly Opcion[] piernasMujer = { new Opcion("Casual", 3), new Opcion("Punk", 1), new Opcion("Adventurer", 1.5f) };
 
-    static readonly Opcion[] torsosHombre = { new Opcion("Casual2", 3), new Opcion("CasualHoodie", 3), new Opcion("Punk", 1), new Opcion("Beach", 1), new Opcion("Adventurer", 1.5f), new Opcion("Farmer", 0.6f), new Opcion("Suit", 1), new Opcion("Worker", 0.3f) };
-    static readonly Opcion[] cabezasHombre = { new Opcion("Casual2", 3), new Opcion("CasualHoodie", 3), new Opcion("Suit", 2), new Opcion("Beach", 1.5f), new Opcion("Adventurer", 2), new Opcion("Punk", 0.6f) };
-    static readonly Opcion[] piernasHombre = { new Opcion("Casual2", 3), new Opcion("CasualHoodie", 1.5f), new Opcion("Suit", 1.5f), new Opcion("Punk", 1), new Opcion("Beach", 0.7f), new Opcion("Adventurer", 1.5f), new Opcion("Farmer", 1.5f), new Opcion("Worker", 0.5f) };
+    static readonly Opcion[] torsosHombre = { new Opcion("Casual2", 3), new Opcion("CasualHoodie", 3), new Opcion("Punk", 1), new Opcion("Beach", 1), new Opcion("Adventurer", 1.5f), new Opcion("Farmer", 0.6f) };
+    static readonly Opcion[] cabezasHombre = { new Opcion("Casual2", 3), new Opcion("CasualHoodie", 3), new Opcion("Beach", 1.5f), new Opcion("Adventurer", 2), new Opcion("Punk", 0.6f) };
+    static readonly Opcion[] piernasHombre = { new Opcion("Casual2", 3), new Opcion("CasualHoodie", 1.5f), new Opcion("Punk", 1), new Opcion("Beach", 0.7f), new Opcion("Adventurer", 1.5f), new Opcion("Farmer", 1.5f) };
 
     static readonly Color[] coloresPantalon =
     {
@@ -52,31 +52,29 @@ public class PersonaAnimada : MonoBehaviour
         return opciones[0].Nombre;
     }
 
-    /// <summary>Elige cabeza, torso, piernas, pies y colores para la identidad (los docentes visten formal).</summary>
-    public static void ElegirRopa(IdentidadPersona id, bool docente)
+    /// <summary>Elige cabeza, torso, piernas, pies y colores para la identidad (docentes y administrativos visten traje).</summary>
+    public static void ElegirRopa(IdentidadPersona id, bool traje)
     {
         bool m = id.EsMujer;
-        if (docente)
+        if (traje)
         {
-            id.Torso = m ? (Random.value < 0.55f ? "Suit" : "Formal") : (Random.value < 0.75f ? "Suit" : "Casual2");
+            id.Torso = m ? (Random.value < 0.6f ? "Suit" : "Formal") : "Suit";
             id.Piernas = m ? (id.Torso == "Formal" && Random.value < 0.6f ? "Formal" : "Suit") : "Suit";
-            id.Cabeza = m ? (Random.value < 0.5f ? "Suit" : "Formal") : (Random.value < 0.6f ? "Suit" : "Casual2");
+            id.Cabeza = m ? (Random.value < 0.5f ? "Suit" : "Formal") : "Suit";
         }
         else
         {
             id.Torso = Sortear(m ? torsosMujer : torsosHombre);
             id.Piernas = Sortear(m ? piernasMujer : piernasHombre);
             id.Cabeza = Sortear(m ? cabezasMujer : cabezasHombre);
-            // El casco de obra solo va con el chaleco de obra.
-            if (id.Torso == "Worker" && Random.value < 0.7f) id.Cabeza = "Worker";
         }
 
         // Piernas y calzado siempre del mismo conjunto: cada pantalón termina donde empieza su calzado
         // (p. ej. el pantalón punk llega a media pierna y lo completan las botas), así no quedan huecos.
         id.Pies = id.Piernas;
 
-        id.ColorPantalon = docente ? new Color(0.1f, 0.1f, 0.12f) : coloresPantalon[Random.Range(0, coloresPantalon.Length)];
-        id.ColorZapatos = docente ? new Color(0.06f, 0.05f, 0.05f) : coloresZapatos[Random.Range(0, coloresZapatos.Length)];
+        id.ColorPantalon = traje ? new Color(0.1f, 0.1f, 0.12f) : coloresPantalon[Random.Range(0, coloresPantalon.Length)];
+        id.ColorZapatos = traje ? new Color(0.06f, 0.05f, 0.05f) : coloresZapatos[Random.Range(0, coloresZapatos.Length)];
     }
 
     // ─────────────────────────────── Construcción ───────────────────────────────
@@ -88,6 +86,7 @@ public class PersonaAnimada : MonoBehaviour
         public string Cabeza, Torso, Piernas, Pies;
         public Color Ropa, Pantalon, Zapatos, Piel, Pelo;
         public bool Mochila;
+        public string TexturaCara;
     }
 
     static readonly Dictionary<bool, GameObject> modelos = new Dictionary<bool, GameObject>();
@@ -108,13 +107,15 @@ public class PersonaAnimada : MonoBehaviour
 
     public static PersonaAnimada Construir(Transform padre, IdentidadPersona id)
     {
-        if (string.IsNullOrEmpty(id.Torso)) ElegirRopa(id, id.Rol != null && id.Rol.StartsWith("Docente"));
+        if (string.IsNullOrEmpty(id.Torso))
+            ElegirRopa(id, id.Rol != null && (id.Rol.StartsWith("Docente") || id.Rol.StartsWith("Administrativo")));
         return Construir(padre, new Datos
         {
             Mujer = id.EsMujer, Estatura = id.Estatura,
             Cabeza = id.Cabeza, Torso = id.Torso, Piernas = id.Piernas, Pies = id.Pies,
             Ropa = id.ColorRopa, Pantalon = id.ColorPantalon, Zapatos = id.ColorZapatos, Piel = id.ColorPiel, Pelo = id.ColorPelo,
             Mochila = id.TieneMochila,
+            TexturaCara = id.TexturaCara,
         });
     }
 
@@ -168,6 +169,10 @@ public class PersonaAnimada : MonoBehaviour
         go.transform.localScale = Vector3.one * escala;
         p.escala = Mathf.Clamp(d.Estatura, 1.3f, 2.1f) / AlturaModelo;   // tamaño relativo a una persona de 1.81 m
         p.PrepararAnimaciones();
+        if (!string.IsNullOrEmpty(d.TexturaCara))
+        {
+            p.AplicarTexturaCara(d.TexturaCara);
+        }
         return p;
     }
 
@@ -313,6 +318,159 @@ public class PersonaAnimada : MonoBehaviour
             mpb.SetColor(idColor, c);
             r.SetPropertyBlock(mpb, i);
         }
+    }
+
+    /// <summary>Coloca la foto recortada del rostro sobre una malla 3D curva ajustada a la cara del personaje.</summary>
+    public void AplicarTexturaCara(string rutaResources)
+    {
+        if (string.IsNullOrEmpty(rutaResources)) return;
+        Texture2D tex = Resources.Load<Texture2D>(rutaResources);
+        if (tex == null)
+        {
+            Debug.LogWarning($"PersonaAnimada: no se encontró textura de cara '{rutaResources}'.");
+            return;
+        }
+
+        SkinnedMeshRenderer cabezaSmr = null;
+        foreach (Renderer r in renderers)
+        {
+            if (r != null && r.gameObject.name.StartsWith("Cabeza") && r is SkinnedMeshRenderer smr)
+            {
+                cabezaSmr = smr;
+                break;
+            }
+        }
+
+        Transform huesoCabeza = null;
+        if (cabezaSmr != null && cabezaSmr.bones != null)
+        {
+            foreach (Transform b in cabezaSmr.bones)
+            {
+                if (b != null && b.name.ToLower().Contains("head"))
+                {
+                    huesoCabeza = b;
+                    break;
+                }
+            }
+        }
+        if (huesoCabeza == null)
+        {
+            foreach (Transform t in GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name.ToLower().Contains("head"))
+                {
+                    huesoCabeza = t;
+                    break;
+                }
+            }
+        }
+        if (huesoCabeza == null) huesoCabeza = transform;
+
+        Vector3 frenteMundo = (transform.parent != null ? transform.parent.forward : -transform.forward).normalized;
+        Vector3 arribaMundo = Vector3.up;
+        float estaturaReal = Mathf.Clamp(escala, 0.7f, 1.3f);
+
+        Vector3 centroCabezaMundo = huesoCabeza != transform
+            ? huesoCabeza.position + arribaMundo * (0.062f * estaturaReal)
+            : transform.position + arribaMundo * (1.64f * estaturaReal);
+
+        float anchoCara = 0.132f * estaturaReal;
+        float aspecto = tex.height > 0 ? (float)tex.width / tex.height : 0.85f;
+        float altoCara = anchoCara / Mathf.Clamp(aspecto, 0.65f, 1.30f);
+
+        GameObject placa = new GameObject("Cara_Decano_Foto");
+        placa.transform.position = centroCabezaMundo + frenteMundo * (0.104f * estaturaReal);
+        placa.transform.rotation = Quaternion.LookRotation(-frenteMundo, arribaMundo);
+        placa.transform.localScale = Vector3.one;
+        placa.transform.SetParent(huesoCabeza, true);
+
+        MeshFilter mf = placa.AddComponent<MeshFilter>();
+        mf.sharedMesh = ConstruirMallaCurvaCara(anchoCara, altoCara, estaturaReal);
+
+        Shader sh = Shader.Find("Universal Render Pipeline/Lit")
+                 ?? Shader.Find("Universal Render Pipeline/Unlit")
+                 ?? Shader.Find("Sprites/Default");
+        Material mat = new Material(sh);
+        mat.mainTexture = tex;
+        if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+        if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
+        if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.12f);
+        if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 0f);
+        if (mat.HasProperty("_AlphaClip")) mat.SetFloat("_AlphaClip", 1f);
+        if (mat.HasProperty("_Cutoff")) mat.SetFloat("_Cutoff", 0.35f);
+        if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", 0f);
+        mat.EnableKeyword("_ALPHATEST_ON");
+        mat.renderQueue = 2450;
+
+        MeshRenderer rendPlaca = placa.AddComponent<MeshRenderer>();
+        rendPlaca.sharedMaterial = mat;
+        rendPlaca.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
+
+    static Mesh ConstruirMallaCurvaCara(float ancho, float alto, float estaturaReal)
+    {
+        // En el espacio local de LookRotation(-frente, arriba):
+        // -Z apunta hacia adelante (hacia la cámara que mira al personaje), +X a la izquierda del espectador, +Y arriba.
+        const int cols = 18;
+        const int filas = 22;
+        int totalVerts = (cols + 1) * (filas + 1);
+        Vector3[] verts = new Vector3[totalVerts];
+        Vector2[] uvs = new Vector2[totalVerts];
+
+        float halfW = ancho * 0.5f;
+        float halfH = alto * 0.5f;
+
+        for (int r = 0; r <= filas; r++)
+        {
+            float v = (float)r / filas;
+            float y = Mathf.Lerp(-halfH, halfH, v);
+            float dy = (v - 0.5f) * 2f; // -1..1
+
+            for (int c = 0; c <= cols; c++)
+            {
+                float u = (float)c / cols;
+                // En LookRotation(-frente): -X es derecha del espectador (u=1) y +X izquierda del espectador (u=0).
+                float x = Mathf.Lerp(halfW, -halfW, u);
+                float dx = (u - 0.5f) * 2f; // -1..1
+
+                // Curva envolvente hacia atrás en mejillas y frente/mentón + ligero relieve para la nariz.
+                float curvaBordes = (dx * dx * 0.022f + dy * dy * 0.008f) * estaturaReal;
+                float distNariz = Mathf.Sqrt(dx * dx * 4.5f + (v - 0.50f) * (v - 0.50f) * 18f);
+                float relieveNariz = Mathf.Max(0f, 1f - distNariz) * 0.012f * estaturaReal;
+
+                // En local -Z es hacia adelante del rostro.
+                float z = (-relieveNariz + curvaBordes);
+
+                int idx = r * (cols + 1) + c;
+                verts[idx] = new Vector3(x, y, z);
+                uvs[idx] = new Vector2(u, v);
+            }
+        }
+
+        List<int> tris = new List<int>(cols * filas * 6);
+        for (int r = 0; r < filas; r++)
+        {
+            for (int c = 0; c < cols; c++)
+            {
+                int i00 = r * (cols + 1) + c;
+                int i10 = i00 + 1;
+                int i01 = i00 + (cols + 1);
+                int i11 = i01 + 1;
+
+                tris.Add(i00); tris.Add(i01); tris.Add(i11);
+                tris.Add(i00); tris.Add(i11); tris.Add(i10);
+            }
+        }
+
+        Mesh m = new Mesh();
+        m.name = "Malla_Cara_Decano";
+        m.vertices = verts;
+        m.uv = uvs;
+        m.triangles = tris.ToArray();
+        m.RecalculateNormals();
+        m.RecalculateBounds();
+        return m;
     }
 
     /// <summary>Saca la mochila del modelo (alguien se la llevó).</summary>
